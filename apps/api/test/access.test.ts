@@ -27,6 +27,24 @@ describe('students and parents see only what is theirs', () => {
     expect(seen.guardians).toEqual([]); expect(seen.date_of_birth).toBeUndefined();
     expect(await sam.status('POST', `/courses/${s.course.id}/lessons`, { title: 'Not mine' })).toBe(403);
   });
+  it('lets the office look a student up without opening their school record', async () => {
+    const exam = await s.owner.post('/exams', { name: 'Record test', term_id: s.term.id }), file = await s.owner.status('GET', `/files?scope=student&scope_id=${s.s1.id}`);
+    expect(file).toBe(200);
+    for (const role of ['librarian', 'bursar', 'reception', 'transport', 'nurse']) {
+      const c = await join(s.owner, { email: `rec-${role.slice(0, 4)}-${s.k}@example.org`, name: 'Rita Record', role });
+      const seen = await c.get(`/students/${s.s1.id}`); expect(seen.sees_record, role).toBe(false); expect(seen.guardians, role).toHaveLength(1);
+      expect(await c.status('GET', `/students/${s.s1.id}/attendance`), role).toBe(404);
+      expect(await c.status('GET', `/exams/${exam.id}/report/${s.s1.id}`), role).toBe(404);
+      expect(await c.status('GET', `/files?scope=student&scope_id=${s.s1.id}`), role).toBe(404);
+      expect((await c.get(`/behaviour?student_id=${s.s1.id}`)).total, role).toBe(0);
+    }
+    for (const role of ['principal', 'administrator', 'safeguarding_lead']) {
+      const c = await join(s.owner, { email: `rec-${role.slice(0, 4)}-${s.k}@example.org`, name: 'Rita Record', role });
+      expect((await c.get(`/students/${s.s1.id}`)).sees_record, role).toBe(true); expect(await c.status('GET', `/students/${s.s1.id}/attendance`), role).toBe(200);
+      expect(await c.status('GET', `/files?scope=student&scope_id=${s.s1.id}`), role).toBe(200);
+    }
+    expect((await s.teacher.get(`/students/${s.s1.id}`)).sees_record).toBe(true); expect(await s.teacher.status('GET', `/students/${s.s1.id}/attendance`)).toBe(200);
+  });
   it('blocks management routes', async () => {
     for (const c of [s.parent, s.student]) for (const p of ['/members', '/roles', '/audit', '/export', '/staff', '/finance/summary', '/fee-items', '/applications', '/visitors', '/concerns', '/vision', '/attendance/day?on_date=' + today]) expect(await c.status('GET', p), p).toBe(403);
     for (const p of ['/members', '/audit', '/export', '/staff', '/finance/summary', '/concerns', `/students/${s.s1.id}/health`]) expect(await s.teacher.status('GET', p), p).toBe(403);

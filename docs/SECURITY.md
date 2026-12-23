@@ -9,7 +9,7 @@
 
 ## Within a school
 
-- Roles grant permissions, and narrower rules apply on top: teachers see their own classes, parents their own children, students themselves. Nobody can grant more than they hold.
+- Roles grant permissions, and narrower rules apply on top: teachers see their own classes, parents their own children, students themselves. Office, library, transport and finance staff can look any student up, but not open their results, attendance, behaviour or documents. Nobody can grant more than they hold.
 - Safeguarding cases are visible only to people given that permission. Opening a case, a health record or an oversight view of messages is written to the audit log.
 - The audit log cannot be edited or deleted by the server.
 - Published marks are frozen. Payments and invoices are voided with a reason, never deleted.

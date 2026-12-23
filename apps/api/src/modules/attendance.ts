@@ -3,7 +3,7 @@ import { schemas as S } from '@elimuvex/shared';
 import type { Tx } from '../db.ts';
 import { conflict, forbidden, invalid } from '../errors.ts';
 import type { Router, TenantCtx } from '../http.ts';
-import { assertVisibleStudent, guardianUsers } from './people.ts';
+import { assertStudentRecord, guardianUsers } from './people.ts';
 
 export async function assertCanTake(tx: Tx, ctx: TenantCtx, classId: string, date?: string) {
   if (ctx.can('attendance.manage')) return;
@@ -45,8 +45,8 @@ export function attendanceRoutes(r: Router) {
     from classes c join academic_years y on y.school_id = c.school_id and y.id = c.academic_year_id and y.is_current left join attendance_registers r on r.school_id = c.school_id and r.class_id = c.id and r.on_date = $1
     left join attendance_marks m on m.school_id = r.school_id and m.register_id = r.id left join identity.users u on u.id = r.taken_by
     where app.has_perm('attendance.manage') or app.has_perm('leadership.dashboard') or c.id in (select app.taught_class_ids()) group by c.school_id, c.id, c.name, r.id, r.session, r.taken_at, u.full_name order by c.name, r.session`, [query.on_date]));
-  r.get('/students/:id/attendance', { perm: 'member', summary: 'Attendance history for one student' }, async ({ tx, params }) => {
-    await assertVisibleStudent(tx, params.id);
+  r.get('/students/:id/attendance', { perm: 'member', summary: 'Attendance history for one student' }, async ({ tx, ctx, params }) => {
+    await assertStudentRecord(tx, params.id, ctx.can('attendance.manage'));
     const records = await tx.q('select r.on_date, r.session, m.status, m.note from attendance_marks m join attendance_registers r on r.school_id = m.school_id and r.id = m.register_id where m.student_id = $1 order by r.on_date desc, r.session desc limit 400', [params.id]);
     const totals = await tx.one(`select count(*) total, count(*) filter (where status in ('present', 'late')) attended, count(*) filter (where status = 'absent') absent, count(*) filter (where status = 'late') late, count(*) filter (where status = 'excused') excused from attendance_marks where student_id = $1`, [params.id]);
     return { records, totals };

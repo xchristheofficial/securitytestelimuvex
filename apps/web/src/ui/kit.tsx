@@ -12,12 +12,15 @@ export const Link = ({ to, ...p }: Omit<LinkProps, 'to'> & { to: string }) => <R
 export const NavLink = ({ to, end, children, onClick }: { to: string; end?: boolean; children: ReactNode; onClick?: () => void }) => <RouterNavLink to={useSchool().url(to)} end={end} onClick={onClick} className={({ isActive }) => (isActive ? 'on' : '')}>{children}</RouterNavLink>;
 export const useGo = () => { const nav = useNavigate(), { url } = useSchool(); return (to: string, o?: { replace?: boolean }) => nav(url(to), o); };
 
-type Btn = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'main' | 'bad' | 'plain'; sm?: boolean; icon?: ReactNode; run?: () => Promise<unknown> | unknown };
+type Btn = ButtonHTMLAttributes<HTMLButtonElement> & { kind?: 'main' | 'bad' | 'plain'; sm?: boolean; icon?: ReactNode; run?: () => Promise<unknown> | unknown ; /** Ask before running. */ sure?: boolean};
 /** `run` disables the button until it settles, so nothing is sent twice. */
-export function Button({ kind, sm, icon, run, children, className = '', disabled, onClick, ...p }: Btn) {
-  const [busy, setBusy] = useState(false), live = useRef(true);
+export function Button({ kind, sm, icon, run, sure, children, className = '', disabled, onClick, ...p }: Btn) {
+  const [busy, setBusy] = useState(false), [ask, setAsk] = useState<'' | 'asking' | 'kept'>(''), live = useRef(true), asked = useRef(0);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  return <button type="button" {...p} className={`btn ${kind ?? ''} ${sm ? 'sm' : ''} ${className}`} disabled={disabled || busy} aria-busy={busy || undefined} onClick={run ? async () => { setBusy(true); try { await run(); } finally { if (live.current) setBusy(false); } } : onClick}>{icon}{children}</button>;
+  const go = run && (async () => { setBusy(true); try { await run(); } finally { if (live.current) { setBusy(false); setAsk(''); } } });
+  // `sure` is for removing something in place. The second tap of a double tap lands on these buttons, so they wait half a second.
+  if (sure && ask === 'asking') return <span className="row sure" role="group" aria-label={`${p['aria-label'] ?? 'Remove'}: are you sure?`}><button type="button" className={`btn ${sm ? 'sm' : ''}`} autoFocus disabled={busy} onClick={() => { if (Date.now() - asked.current > 500) setAsk('kept'); }}>Keep</button><button type="button" className={`btn bad ${sm ? 'sm' : ''}`} disabled={busy} aria-busy={busy || undefined} onClick={() => { if (Date.now() - asked.current > 500) void go?.(); }}>Yes, remove</button></span>;
+  return <button type="button" autoFocus={ask === 'kept'} {...p} className={`btn ${kind ?? ''} ${sm ? 'sm' : ''} ${className}`} disabled={disabled || busy} aria-busy={busy || undefined} onClick={sure ? () => { asked.current = Date.now(); setAsk('asking'); } : go || onClick}>{icon}{children}</button>;
 }
 export function PageHead({ title, children, note, back }: { title: ReactNode; children?: ReactNode; note?: ReactNode; back?: [string, string] }) {
   useEffect(() => { if (typeof title === 'string') document.title = `${title} · ELIMUVEX`; }, [title]);

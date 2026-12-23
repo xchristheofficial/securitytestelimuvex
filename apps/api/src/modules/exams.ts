@@ -3,7 +3,7 @@ import { gradeFor, schemas as S } from '@elimuvex/shared';
 import type { Row, Tx } from '../db.ts';
 import { conflict, forbidden, invalid } from '../errors.ts';
 import type { Router, TenantCtx } from '../http.ts';
-import { assertVisibleStudent, guardianUsers, studentUsers } from './people.ts';
+import { assertStudentRecord, guardianUsers, studentUsers } from './people.ts';
 
 const round = (n: number) => Math.round(n * 10) / 10;
 /** Totals, mean and shared-rank position for one class. Exported for unit tests. */
@@ -94,7 +94,7 @@ export function examRoutes(r: Router) {
     return { ...await classResults(tx, params.id, query.class_id), bands: await scaleOf(tx, params.id) };
   });
   r.get('/exams/:id/report/:studentId', { perm: 'member', summary: 'One report card' }, async ({ tx, ctx, params }) => {
-    await assertVisibleStudent(tx, params.studentId);
+    await assertStudentRecord(tx, params.studentId, ctx.can('exams.manage', 'learning.manage_all'));
     const exam = await tx.one('select e.*, t.name as term, y.name as academic_year from exams e join terms t on t.school_id = e.school_id and t.id = e.term_id join academic_years y on y.school_id = t.school_id and y.id = t.academic_year_id where e.id = $1', [params.id], 'Exam not found');
     if (exam.status !== 'published' && !sees(ctx)) throw conflict('These results have not been published yet.');
     const student = await tx.one('select s.id, s.first_name, s.middle_name, s.last_name, s.admission_no, s.class_id from students s where s.id = $1', [params.studentId]);

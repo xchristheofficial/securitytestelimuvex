@@ -22,7 +22,7 @@ async function allowed(tx: Tx, ctx: TenantCtx, scope: Scope, id: string, write: 
   const yes = async (sql: string) => !!(await tx.maybe(sql, [id]));
   switch (scope) {
     case 'school': return id === ctx.school.id && (!write || ctx.can('school.manage'));
-    case 'student': return write ? ctx.can('students.write') && yes('select 1 from students where id = $1') : ctx.can('students.read_all') ? yes('select 1 from students where id = $1') : yes('select 1 where $1::uuid in (select app.own_student_ids())');
+    case 'student': return write ? ctx.can('students.write') && yes('select 1 from students where id = $1') : ctx.can('students.records', 'students.write') ? yes('select 1 from students where id = $1') : yes('select 1 where $1::uuid in (select app.own_student_ids())');
     case 'lesson': return yes(`select 1 from lessons where id = $1 and (app.manages_course(course_id) ${write ? '' : `or (status = 'published' and course_id in (select app.visible_course_ids()))`})`);
     case 'assignment': return yes(`select 1 from assignments where id = $1 and (app.manages_course(course_id) ${write ? '' : `or (status <> 'draft' and course_id in (select app.visible_course_ids()))`})`);
     case 'submission': return write

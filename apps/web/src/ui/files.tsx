@@ -1,9 +1,9 @@
-import { Paperclip, Trash2 } from 'lucide-react';
+import { Paperclip } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { download, fetchBlob, type Row } from '../lib/api.ts';
 import { size } from '../lib/format.ts';
 import { useAct, useSchool } from '../lib/session.tsx';
-import { Mark } from './kit.tsx';
+import { Button, Mark } from './kit.tsx';
 import { toast } from './feedback.tsx';
 
 export function PrivateImage({ url, alt, className }: { url: string; alt: string; className?: string }) {
@@ -25,5 +25,5 @@ export function UploadButton({ scope, scopeId, label = 'Attach a file', accept =
 export function FileList({ files, canRemove }: { files: Row[]; canRemove?: boolean }) {
   const { base } = useSchool(), { tap } = useAct();
   if (!files?.length) return null;
-  return <ul className="stack tight">{files.map((f) => <li key={f.id} className="row"><button type="button" className="btn sm" onClick={() => download(`${base}/files/${f.id}/content`, f.name).catch((e) => toast(e.message, 'bad'))}><Paperclip size={15} aria-hidden />{f.name}</button><span className="muted small">{size(f.size)}</span>{canRemove && <button type="button" className="iconbtn" aria-label={`Remove ${f.name}`} onClick={() => { void tap('DELETE', `/files/${f.id}`, undefined, 'File removed'); }}><Trash2 size={17} /></button>}</li>)}</ul>;
+  return <ul className="stack tight">{files.map((f) => <li key={f.id} className="row"><button type="button" className="btn sm" onClick={() => download(`${base}/files/${f.id}/content`, f.name).catch((e) => toast(e.message, 'bad'))}><Paperclip size={15} aria-hidden />{f.name}</button><span className="muted small">{size(f.size)}</span>{canRemove && <Button sm kind="plain" sure aria-label={`Remove ${f.name}`} run={() => tap('DELETE', `/files/${f.id}`, undefined, 'File removed')}>Remove</Button>}</li>)}</ul>;
 }

@@ -8,6 +8,8 @@ import { holders } from './hr.ts';
 import { createUser, joinSchool, resetIssuedAccount } from './auth.ts';
 
 export async function assertVisibleStudent(tx: Tx, id: string) { await tx.one('select 1 where $1::uuid in (select app.visible_student_ids())', [id], 'Student not found'); }
+/** Attendance, results, behaviour and documents: a narrower group than those who may look the student up. */
+export async function assertStudentRecord(tx: Tx, id: string, everyone = false) { await tx.one(everyone ? 'select 1 from students where id = $1' : 'select 1 where $1::uuid in (select app.student_record_ids())', [id], 'Student not found'); }
 export async function isOwnStudent(tx: Tx, id: string) { return !!(await tx.maybe('select 1 where $1::uuid in (select app.own_student_ids())', [id])); }
 /** User accounts of a student's guardians, for notifications. */
 export const guardianUsers = async (tx: Tx, studentIds: string[]): Promise<string[]> => (await tx.q('select distinct g.user_id from student_guardians sg join guardians g on g.school_id = sg.school_id and g.id = sg.guardian_id where sg.student_id = any($1) and g.user_id is not null', [studentIds])).map((r) => r.user_id);
@@ -45,7 +47,7 @@ export function peopleRoutes(r: Router) {
     const full = ctx.can('students.read_all') || s.my_class || await isOwnStudent(tx, params.id);
     if (!full) { delete s.address; delete s.date_of_birth; delete s.previous_school; }
     return {
-      ...s,
+      ...s, sees_record: !!(await tx.maybe('select 1 where $1::uuid in (select app.student_record_ids())', [params.id])),
       guardians: full ? await tx.q('select g.id, g.full_name, g.phone, g.email, g.occupation, g.address, g.user_id is not null as has_login, sg.relationship, sg.is_primary, sg.can_pickup from student_guardians sg join guardians g on g.school_id = sg.school_id and g.id = sg.guardian_id where sg.student_id = $1 order by sg.is_primary desc, g.full_name', [params.id]) : [],
       history: await tx.q('select e.from_date, e.to_date, c.name as class_name, y.name as academic_year from enrolments e join classes c on c.school_id = e.school_id and c.id = e.class_id join academic_years y on y.school_id = c.school_id and y.id = c.academic_year_id where e.student_id = $1 order by e.from_date desc, e.to_date desc nulls first', [params.id]),
     };

@@ -196,6 +196,12 @@ try {
     await owner.getByRole('button', { name: 'Add student' }).focus(); await owner.keyboard.press('Enter'); await owner.getByRole('dialog').waitFor(); for (let i = 0; i < 40; i++) await owner.keyboard.press('Tab'); must(await owner.evaluate(() => !!document.activeElement?.closest('dialog, [role=dialog]') || document.activeElement === document.body), 'focus left the dialog');
     await owner.keyboard.press('Escape'); await owner.getByRole('dialog').waitFor({ state: 'detached' }); must((await owner.evaluate(() => document.activeElement?.textContent))?.includes('Add student'), 'focus did not return to the button');
   });
+  await step('removing something asks first, and Keep keeps it', owner, async () => {
+    await owner.goto(`${home}/calendar`); await dialog(owner, 'Add event', { Event: 'Sports day', Starts: new Date(Date.now() + 3_600_000).toISOString().slice(0, 16), Ends: new Date(Date.now() + 7_200_000).toISOString().slice(0, 16) }, 'Save'); await sees(owner, 'Sports day');
+    const open = async () => { await owner.getByRole('button', { name: /^Edit/ }).first().click(); return owner.getByRole('dialog'); };
+    let d = await open(); await d.getByRole('button', { name: 'Remove event' }).dblclick(); await owner.waitForTimeout(600); await click(d, 'Keep'); await d.getByRole('button', { name: 'Remove event' }).waitFor(); must((await owner.evaluate(() => document.activeElement?.textContent)) === 'Remove event', 'focus was lost after Keep'); await owner.keyboard.press('Escape'); await owner.reload(); await sees(owner, 'Sports day');
+    d = await open(); await click(d, 'Remove event'); await owner.waitForTimeout(600); await click(d, 'Yes, remove'); await owner.getByText('Event removed').waitFor(); await owner.reload(); await owner.waitForLoadState('networkidle'); await unseen(owner, 'Sports day');
+  });
 } catch (e) { failed.push((e as Error).message); console.error(e); } finally { await browser!?.close(); await down(); }
 if (errors.length) { failed.push('script errors'); console.log(`\nScript errors:\n  ${[...new Set(errors)].join('\n  ')}`); }
 console.log(`\n${passed} passed, ${failed.length} failed`); process.exit(failed.length ? 1 : 0);
