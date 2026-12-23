@@ -28,8 +28,8 @@ export function learningRoutes(r: Router) {
     from (${COURSE}) x where x.id in (select app.visible_course_ids()) and x.is_current order by x.class_name, x.subject`));
   r.post('/courses', { perm: 'academics.manage', body: S.courseInput, summary: 'Assign a subject and teacher to a class' }, ({ tx, body }) => tx.insert('courses', body));
   r.put('/courses/:id', { perm: 'academics.manage', body: z.object({ teacher_id: S.id.nullable() }), summary: 'Change the course teacher' }, ({ tx, body, params }) => tx.update('courses', params.id, body));
-  r.delete('/courses/:id', { perm: 'academics.manage', summary: 'Remove a course that has no exam papers' }, async ({ tx, params }) => {
-    if (await tx.maybe('select 1 from lessons where course_id = $1 union all select 1 from assignments where course_id = $1 union all select 1 from quizzes where course_id = $1 limit 1', [params.id])) throw conflict('This course already has lessons or work in it, so it cannot be removed.');
+  r.delete('/courses/:id', { perm: 'academics.manage', summary: 'Remove a course that has nothing in it yet' }, async ({ tx, params }) => {
+    if (await tx.maybe('select 1 from lessons where course_id = $1 union all select 1 from assignments where course_id = $1 union all select 1 from quizzes where course_id = $1 union all select 1 from course_posts where course_id = $1 limit 1', [params.id])) throw conflict('This course already has lessons, work or discussion in it, so it cannot be removed.');
     await tx.remove('courses', params.id);
   });
   r.get('/courses/:id', { perm: 'member', summary: 'Course home: lessons, work, quizzes and people' }, async ({ tx, params }) => {

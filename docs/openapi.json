@@ -5094,7 +5094,7 @@
     }
    },
    "delete": {
-    "summary": "Remove a course that has no exam papers",
+    "summary": "Remove a course that has nothing in it yet",
     "tags": [
      "courses"
     ],

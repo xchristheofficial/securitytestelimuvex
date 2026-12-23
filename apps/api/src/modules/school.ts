@@ -89,8 +89,12 @@ export function schoolRoutes(r: Router) {
 
   // ---- audit and export
   r.get('/audit', { perm: 'audit.read', query: pageQuery.extend({ entity: z.string().max(60).optional() }), summary: 'Audit log' }, ({ tx, query }) => paged(tx, `
-    select a.id, a.at, a.action, a.entity, a.entity_id, a.changed, a.details, u.full_name as actor from audit_log a left join identity.users u on u.id = a.actor_id
-    where ($1::text is null or a.entity = $1) and ($2::text is null or u.full_name ilike $2 or a.entity ilike $2) order by a.at desc, a.id desc`, [query.entity ?? null, like(query.q)], query));
+    select a.id, a.at, a.action, a.entity, a.entity_id, a.changed, a.details, u.full_name as actor, coalesce(concat_ws(' ', s.first_name, s.last_name), '') || coalesce(st.full_name, '') || coalesce(sc.reference, '') as about
+    from audit_log a left join identity.users u on u.id = a.actor_id
+    left join students s on s.school_id = a.school_id and s.id = case when a.entity in ('students', 'student_health', 'student_guardians', 'exam_marks', 'attendance_marks', 'report_comments', 'route_riders') then a.entity_id::uuid end
+    left join staff st on st.school_id = a.school_id and st.id = case when a.entity = 'staff' then a.entity_id::uuid end
+    left join safeguarding_concerns sc on sc.school_id = a.school_id and sc.id = case when a.entity = 'safeguarding_concerns' then a.entity_id::uuid end
+    where ($1::text is null or a.entity = $1) and ($2::text is null or u.full_name ilike $2 or a.entity ilike $2 or concat_ws(' ', s.first_name, s.last_name) ilike $2 or st.full_name ilike $2 or sc.reference ilike $2) order by a.at desc, a.id desc`, [query.entity ?? null, like(query.q)], query));
   r.get('/export', { perm: 'data.export', summary: 'Download every record the caller may read, as JSON' }, async ({ tx, reply, ctx }) => {
     const tables = await tx.q(`select n.nspname || '.' || c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attname = 'school_id'
       where c.relkind = 'r' and n.nspname in ('public', 'vision', 'biometric') and c.relname not in ('idempotency_keys', 'invitations', 'counters') and has_table_privilege(c.oid, 'select') order by 1`);

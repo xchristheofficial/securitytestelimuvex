@@ -74,6 +74,27 @@ describe('messaging rules protect students', () => {
   });
 });
 
+describe('the audit log', () => {
+  it('answers who opened one child’s health record', async () => {
+    const nurse = await join(s.owner, { email: `nina-${s.k}@example.org`, name: 'Nina Nurse', role: 'nurse' }); await nurse.get(`/students/${s.s3.id}/health`);
+    const seen = (await s.owner.get('/audit?q=Chloe%20Pupil&entity=student_health')).items;
+    expect(seen).toMatchObject([{ action: 'view', actor: 'Nina Nurse', about: 'Chloe Pupil' }]);
+    expect((await s.owner.get('/audit?q=Brian%20Pupil&entity=student_health')).total).toBe(0);
+  });
+});
+
+describe('removing a course', () => {
+  it('is refused once the class has talked in it', async () => {
+    const subject = await s.owner.post('/subjects', { name: 'Drama', code: 'DRA' }), course = await s.owner.post('/courses', { class_id: s.c1.id, subject_id: subject.id, teacher_id: s.t1.id });
+    const unused = await s.owner.post('/courses', { class_id: s.c2.id, subject_id: subject.id, teacher_id: s.t1.id });
+    expect(await s.owner.status('DELETE', `/courses/${unused.id}`)).toBeLessThan(300);
+    const post = await s.teacher.post(`/courses/${course.id}/posts`, { body: 'Bring your scripts' });
+    expect(await s.owner.status('DELETE', `/courses/${course.id}`)).toBe(409);
+    await s.teacher.del(`/courses/${course.id}/posts/${post.id}`); // hidden from the class, but the school keeps what was said
+    expect(await s.owner.status('DELETE', `/courses/${course.id}`)).toBe(409);
+  });
+});
+
 describe('safeguarding', () => {
   it('takes a concern from anyone, encrypts it, and shows it only to the lead', async () => {
     const r = await s.student.post('/concerns', { category: 'bullying', urgency: 'urgent', narrative: 'NARRATIVE-MARKER at lunch' });
