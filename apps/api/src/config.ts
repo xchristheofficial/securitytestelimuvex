@@ -47,6 +47,8 @@ export const config = {
   /** Previous data key, accepted for reading while a rotation is in progress. */
   previousDataKey: env.DATA_ENCRYPTION_KEY_PREVIOUS ? Buffer.from(env.DATA_ENCRYPTION_KEY_PREVIOUS, 'base64') : null,
   cardKey: secret('CARD_SIGNING_KEY'),
+  /** Read only by the backup tool, so the running server never needs to hold it. */
+  backupKey: () => secret('BACKUP_KEY'),
   storageDir: resolve(REPO_ROOT, env.STORAGE_DIR ?? '.data/files'),
   webDir: resolve(REPO_ROOT, env.WEB_DIR ?? 'apps/web/dist'),
   publicUrl: env.PUBLIC_URL ?? '',

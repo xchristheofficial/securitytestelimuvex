@@ -6,7 +6,7 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
-import Fastify, { type FastifyRequest } from 'fastify';
+import Fastify, { LogController, type FastifyRequest } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, jsonSchemaTransform, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -23,7 +23,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export async function buildApp(o: { logger?: boolean } = {}) {
   const app = Fastify({
-    disableRequestLogging: (r: any) => !r.url?.startsWith('/api/'),
+    logController: new LogController({ disableRequestLogging: (r) => !r.url?.startsWith('/api/') }),
     logger: o.logger ? { level: 'info', redact: ['req.headers.authorization', 'req.headers.cookie'], serializers: { req: (r: any) => ({ method: r.method, url: r.url?.replace(/(invitations|reset|invite)\/[^/?]+/, '$1/…'), id: r.id }) } } : false,
     trustProxy: config.trustProxy, bodyLimit: 2 * 1024 * 1024, genReqId: () => crypto.randomUUID(), routerOptions: { maxParamLength: 200 },
   });
@@ -44,7 +44,7 @@ export async function buildApp(o: { logger?: boolean } = {}) {
   });
   // Native shells authenticate with bearer tokens, so credentials (cookies) are never allowed cross-origin.
   await app.register(cors, { origin: config.appOrigins, credentials: false, allowedHeaders: ['authorization', 'content-type', 'idempotency-key', 'x-evx', 'x-evx-client'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], maxAge: 600 });
-  // Safe to compress: no secret is ever written into a response body beside text a visitor controls.
+  // Compression can leak secrets only if another site can make signed-in requests; the session cookie is SameSite and no answer repeats the request.
   await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'], customTypes: /^application\/json/, brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } } });
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: config.maxUploadBytes, files: 1, fields: 5 } });

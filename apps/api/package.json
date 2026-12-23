@@ -13,7 +13,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:demo": "tsx scripts/demo.ts",
     "db:reset": "tsx scripts/reset.ts",
-    "db:backup": "bash scripts/backup.sh",
+    "db:backup": "tsx scripts/backup.ts",
     "openapi": "tsx scripts/openapi.ts"
   },
   "dependencies": {
