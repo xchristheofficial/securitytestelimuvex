@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import type { Row } from '../lib/api.ts';
-import { date, label } from '../lib/format.ts';
+import { date, label, span } from '../lib/format.ts';
 import { useAct, useGet, useSchool } from '../lib/session.tsx';
 import { FormModal, type Field } from '../ui/form.tsx';
 import { Badge, Button, Empty, Link, Load, PageHead, Pager, Panel, Search, Select, Stats, Table, useFilters, useGo } from '../ui/kit.tsx';
@@ -32,7 +32,7 @@ export function StaffMember() {
     {edit && <FormModal title={`Edit ${s.full_name}`} fields={staffFields(true)} initial={s} onClose={() => setEdit(false)} submit={(b) => send('PUT', `/staff/${id}`, b, 'Saved')} />}</div>}</Load>;
 }
 const LEAVE: Record<string, any> = { pending: 'warn', approved: 'good', declined: 'bad', cancelled: undefined };
-const LeaveTable = ({ rows, who, actions }: { rows: Row[]; who?: boolean; actions?: (l: Row) => React.ReactNode }) => <Table caption="Leave" rows={rows} empty={<Empty title="No leave requests" />} cols={[...(who ? [{ h: 'Who', cell: (l: Row) => l.full_name }] : []), { h: 'Type', cell: (l) => l.leave_type }, { h: 'Dates', cell: (l) => (l.starts_on === l.ends_on ? date(l.starts_on) : `${date(l.starts_on, { day: 'numeric', month: 'short' })} to ${date(l.ends_on)}`) }, { h: 'Working days', r: true, cell: (l) => l.days }, { h: 'Status', cell: (l) => <><Badge kind={LEAVE[l.status]}>{l.status === 'pending' ? 'Waiting' : label(l.status)}</Badge>{l.decision_note && <span className="muted small" style={{ display: 'block' }}>{l.decision_note}</span>}</> }, ...(actions ? [{ h: '', r: true, cell: actions }] : [])]} />;
+const LeaveTable = ({ rows, who, actions }: { rows: Row[]; who?: boolean; actions?: (l: Row) => React.ReactNode }) => <Table caption="Leave" rows={rows} empty={<Empty title="No leave requests" />} cols={[...(who ? [{ h: 'Who', cell: (l: Row) => l.full_name }] : []), { h: 'Type', cell: (l) => l.leave_type }, { h: 'Dates', cell: (l) => (l.starts_on === l.ends_on ? date(l.starts_on) : span(l.starts_on, l.ends_on)) }, { h: 'Working days', r: true, cell: (l) => l.days }, { h: 'Status', cell: (l) => <><Badge kind={LEAVE[l.status]}>{l.status === 'pending' ? 'Waiting' : label(l.status)}</Badge>{l.decision_note && <span className="muted small" style={{ display: 'block' }}>{l.decision_note}</span>}</> }, ...(actions ? [{ h: '', r: true, cell: actions }] : [])]} />;
 export function Leave() {
   const { can, me } = useSchool(), q = useGet('/leave'), { send, tap } = useAct(), [open, setOpen] = useState<string | Row>('');
   return <div className="stack"><PageHead title="Leave">{can('leave.approve') && <Button onClick={() => setOpen('types')}>Leave types</Button>}{me.staff && <Button kind="main" onClick={() => setOpen('ask')}>Ask for leave</Button>}</PageHead>

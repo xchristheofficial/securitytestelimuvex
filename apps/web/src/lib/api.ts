@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { API_BASE, authHeaders, saveBlob } from './native.ts';
-import { cacheable, dequeue, enqueue, keep, markFailed, queued, queuedBody, recall, type Queued } from './offline.ts';
+import { cacheable, dequeue, enqueue, keep, markFailed, queued, queuedBody, recall, session, type Queued } from './offline.ts';
 
 export type Row = Record<string, any>;
 export class ApiError extends Error {
@@ -41,9 +41,10 @@ async function send(method: string, url: string, body?: unknown, headers: Record
 
 /** Read. Falls back to the encrypted copy on this device when the network is gone. */
 export async function get<T = any>(url: string, asUser = user): Promise<T> {
+  const since = session();
   try {
     const data = await send('GET', url);
-    if (asUser && cacheable(url)) void keep(asUser, url, data).catch(() => {});
+    if (asUser && cacheable(url)) void keep(asUser, url, data, since).catch(() => {});
     if (status.stale) set({ stale: null });
     return data;
   } catch (e) {

@@ -1,3 +1,4 @@
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { join } from '../src/client.ts';
 import { makeSchool, type School } from './fixture.ts';
@@ -70,5 +71,16 @@ describe('safeguarding', () => {
     // the principal reads the audit log but not safeguarding: the case must not show there either
     const head = await join(s.owner, { email: `head-${s.k}@example.org`, name: 'Hana Head', role: 'principal' });
     expect(JSON.stringify((await head.get('/audit?size=200')).items)).not.toMatch(/safeguarding|concern/);
+  });
+});
+
+describe('the wire', () => {
+  it('compresses large answers for browsers that ask, and never lets school data be cached', async () => {
+    for (const encoding of ['br', 'gzip']) {
+      const r = await s.owner.raw('GET', `/api/v1/schools/${s.owner.schoolId}/roles`, undefined, { 'accept-encoding': encoding });
+      expect(r.statusCode).toBe(200); expect(r.headers['content-encoding']).toBe(encoding); expect(r.headers['cache-control']).toBe('no-store');
+      const plain = encoding === 'br' ? brotliDecompressSync(r.rawPayload) : gunzipSync(r.rawPayload);
+      expect(JSON.parse(plain.toString()).length).toBeGreaterThan(10);
+    }
   });
 });

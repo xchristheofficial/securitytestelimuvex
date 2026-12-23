@@ -25,7 +25,11 @@ function menu({ can, me, isStaff }: SchoolCtx): { title?: string; items: Item[] 
   ];
   return all.filter((g) => g.items.length);
 }
-const Nav = ({ onClick }: { onClick?: () => void }) => <nav className="nav" aria-label="Main">{menu(useSchool()).map((g, i) => <div key={i}>{g.title && <h2>{g.title}</h2>}{g.items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} onClick={onClick}><Icon size={18} aria-hidden />{label}</NavLink>)}</div>)}</nav>;
+function Nav({ onClick }: { onClick?: () => void }) {
+  const box = useRef<HTMLElement>(null), { pathname } = useLocation();
+  useEffect(() => { box.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); }, [pathname]);
+  return <nav className="nav" aria-label="Main" ref={box}>{menu(useSchool()).map((g, i) => <div key={i}>{g.title && <h2>{g.title}</h2>}{g.items.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === '/'} onClick={onClick}><Icon size={18} aria-hidden />{label}</NavLink>)}</div>)}</nav>;
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const ctx = useSchool(), { school } = ctx, { user, schools } = useSession(), { pathname } = useLocation(), main = useRef<HTMLElement>(null);
@@ -35,7 +39,7 @@ export function Shell({ children }: { children: ReactNode }) {
   // Move keyboard and screen-reader users to the new page instead of leaving them on the old link.
   useEffect(() => { setPanel(''); if (first.current) { first.current = false; return; } window.scrollTo(0, 0); main.current?.focus({ preventScroll: true }); }, [pathname]);
   const all = menu(ctx).flatMap((g) => g.items), quick = (ctx.isStaff && !ctx.can('learning.teach') ? ['/', '/students', '/messages'] : ctx.can('attendance.take') ? ['/', '/courses', '/attendance', '/messages'] : ['/', '/courses', '/timetable', '/messages']).flatMap((p) => all.filter((i) => i[0] === p));
-  const switcher = <button className="switch brandmark" onClick={() => setPanel('schools')} aria-label={`${school.name}. Change school`}><SchoolLogo school={school} /><b className="grow">{school.name}</b><ChevronsUpDown size={16} aria-hidden /></button>;
+  const switcher = <button className="switch brandmark" onClick={() => setPanel('schools')} aria-label={`${school.name}. Change school`}><SchoolLogo school={school} /><b className="grow">{school.name}</b><ChevronsUpDown className="chev" aria-hidden /></button>;
   return <div className="shell" style={{ '--mark-bg': 'rgb(255 255 255 / .16)', '--mark': 'currentColor' } as any}>
     <a className="skip" href="#main">Skip to content</a>
     <aside className="side">{switcher}<Nav /><footer>ELIMUVEX</footer></aside>

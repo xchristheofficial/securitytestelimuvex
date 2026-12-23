@@ -52,7 +52,7 @@ export async function migrate(ownerUrl = config.ownerDatabaseUrl, log = console.
   } finally { await db.end(); }
 }
 
-if (process.argv[1]?.endsWith('migrate.ts')) {
+if (/migrate\.[tj]s$/.test(process.argv[1] ?? '')) {
   if (config.adminDatabaseUrl) await bootstrap();
   await migrate();
   console.log('database is up to date');

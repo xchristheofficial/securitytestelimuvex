@@ -1,7 +1,7 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { Row } from '../lib/api.ts';
-import { clock, date, WEEKDAYS } from '../lib/format.ts';
+import { clock, span, WEEKDAYS } from '../lib/format.ts';
 import { useAct, useGet } from '../lib/session.tsx';
 import { FormModal, type Field } from '../ui/form.tsx';
 import { Badge, Button, Confirm, Empty, Load, PageHead, Panel, Select, Table, Tabs, useFilters, type Col } from '../ui/kit.tsx';
@@ -10,7 +10,6 @@ import { classOptions } from './people.tsx';
 
 type Editing = { path: string; title: string; fields: Field[]; row: Row };
 const TABS: [string, string][] = [['years', 'Years and terms'], ['classes', 'Classes'], ['subjects', 'Subjects'], ['courses', 'Courses'], ['periods', 'School day'], ['timetable', 'Timetable'], ['grades', 'Grading']];
-const span = (a: string, b: string) => `${date(a, { day: 'numeric', month: 'short' })} to ${date(b)}`;
 
 export function Setup() {
   const { f, set } = useFilters({ tab: 'years' }), q = useGet('/academics'), staff = useGet<Row[]>('/staff/options').data ?? [], { send, tap } = useAct(), [edit, setEdit] = useState<Editing | null>(null), [gone, setGone] = useState<Editing | null>(null), tab = f('tab');

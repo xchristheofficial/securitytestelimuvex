@@ -1,3 +1,4 @@
+import compress from '@fastify/compress';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -9,6 +10,7 @@ import Fastify, { type FastifyRequest } from 'fastify';
 import { hasZodFastifySchemaValidationErrors, jsonSchemaTransform, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import zlib from 'node:zlib';
 import { config } from './config.ts';
 import { appPool, authPool } from './db.ts';
 import { HttpError, fromDatabase } from './errors.ts';
@@ -21,6 +23,7 @@ const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export async function buildApp(o: { logger?: boolean } = {}) {
   const app = Fastify({
+    disableRequestLogging: (r: any) => !r.url?.startsWith('/api/'),
     logger: o.logger ? { level: 'info', redact: ['req.headers.authorization', 'req.headers.cookie'], serializers: { req: (r: any) => ({ method: r.method, url: r.url?.replace(/(invitations|reset|invite)\/[^/?]+/, '$1/…'), id: r.id }) } } : false,
     trustProxy: config.trustProxy, bodyLimit: 2 * 1024 * 1024, genReqId: () => crypto.randomUUID(), routerOptions: { maxParamLength: 200 },
   });
@@ -41,6 +44,8 @@ export async function buildApp(o: { logger?: boolean } = {}) {
   });
   // Native shells authenticate with bearer tokens, so credentials (cookies) are never allowed cross-origin.
   await app.register(cors, { origin: config.appOrigins, credentials: false, allowedHeaders: ['authorization', 'content-type', 'idempotency-key', 'x-evx', 'x-evx-client'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], maxAge: 600 });
+  // Safe to compress: no secret is ever written into a response body beside text a visitor controls.
+  await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'], customTypes: /^application\/json/, brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } } });
   await app.register(cookie);
   await app.register(multipart, { limits: { fileSize: config.maxUploadBytes, files: 1, fields: 5 } });
 
@@ -87,7 +92,7 @@ export async function buildApp(o: { logger?: boolean } = {}) {
   app.get('/readyz', async () => { await Promise.all([appPool.query('select 1'), authPool.query('select 1')]); return { ok: true }; });
 
   if (existsSync(resolve(config.webDir, 'index.html'))) {
-    await app.register(fastifyStatic, { root: config.webDir, wildcard: true, cacheControl: false, setHeaders: (res: any, path: string) => { res.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
+    await app.register(fastifyStatic, { root: config.webDir, wildcard: true, cacheControl: false, preCompressed: true, setHeaders: (res: any, path: string) => { res.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
   }
   app.setNotFoundHandler((req, reply) => {
     if (req.method === 'GET' && !req.url.startsWith('/api/') && !/\.\w+(\?|$)/.test(req.url) && existsSync(resolve(config.webDir, 'index.html'))) return (reply as any).header('cache-control', 'no-cache').sendFile('index.html');

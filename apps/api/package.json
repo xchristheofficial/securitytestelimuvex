@@ -12,11 +12,13 @@
     "db:start": "tsx scripts/db-start.ts",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:demo": "tsx scripts/demo.ts",
+    "db:reset": "tsx scripts/reset.ts",
     "db:backup": "bash scripts/backup.sh",
     "openapi": "tsx scripts/openapi.ts"
   },
   "dependencies": {
     "@elimuvex/shared": "*",
+    "@fastify/compress": "^9.4.2",
     "@fastify/cookie": "^11.1.6",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.1",

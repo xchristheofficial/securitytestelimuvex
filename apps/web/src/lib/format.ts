@@ -8,11 +8,15 @@ const safe = (o: Intl.DateTimeFormatOptions) => { try { return new Intl.DateTime
 
 /** A calendar date ("2026-03-01") has no time zone, so it is formatted as UTC to avoid slipping a day. */
 export const date = (d?: string | null, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }) => (d ? safe({ ...o, timeZone: 'UTC' }).format(new Date(`${d.slice(0, 10)}T00:00:00Z`)) : '–');
+/** "3 Jan to 9 Apr 2027". The first year is shown only when it differs, never just dropped. */
+export const span = (a: string, b: string) => `${a.slice(0, 4) === b.slice(0, 4) ? date(a, { day: 'numeric', month: 'short' }) : date(a)} to ${date(b)}`;
 export const time = (iso?: string | null) => (iso ? safe({ timeStyle: 'short', timeZone: L.timezone }).format(new Date(iso)) : '–');
-export const dateTime = (iso?: string | null) => (iso ? safe({ day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: L.timezone }).format(new Date(iso)) : '–');
+export const dateTime = (iso?: string | null) => (iso ? safe({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: L.timezone }).format(new Date(iso)) : '–');
 export const dayOf = (iso: string) => localParts(iso).slice(0, 10);
 export const clock = (t?: string | null) => (t ? safe({ timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`2000-01-01T${t}:00Z`)) : '–');
 export const money = (minor: number) => { try { return formatMoney(minor, L.currency, L.locale); } catch { return formatMoney(minor, L.currency, 'en'); } };
+/** For headline figures: no ".00" on whole amounts. */
+export const moneyBig = (minor: number) => { const o = { trailingZeroDisplay: 'stripIfInteger' } as Intl.NumberFormatOptions; try { return formatMoney(minor, L.currency, L.locale, o); } catch { return formatMoney(minor, L.currency, 'en', o); } };
 export const parseMoney = (s: string) => toMinor(s, L.currency);
 export const moneyInput = (minor: number) => (minor / 10 ** minorDigits(L.currency)).toFixed(minorDigits(L.currency));
 export const currency = () => L.currency;
@@ -46,10 +50,14 @@ export function fromLocal(local: string, zone = L.timezone): string {
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const lum = (c: number[]) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 export const contrast = (a: string, b: string) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-/** Move a colour toward black or white until it reaches 4.5:1 on the given background. */
+const hex2 = (c: number[]) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+/** The background plus a 9% wash of the colour, as `--tint` in the stylesheet. */
+export const tint = (hex: string, background: string) => { const b = rgb(background); return hex2(rgb(hex).map((v, i) => v * 0.09 + b[i] * 0.91)); };
+/** Move a colour toward black or white until it reaches 4.5:1 on the given background and on its own tint. */
 export function readable(hex: string, background: string): string {
   const to = lum(rgb(background)) > 0.4 ? 0 : 255;
-  for (let k = 0; k <= 1; k += 0.05) { const c = `#${rgb(hex).map((v) => Math.round(v + (to - v) * k).toString(16).padStart(2, '0')).join('')}`; if (contrast(c, background) >= 4.6) return c; }
+  for (let k = 0; k <= 1; k += 0.05) { const c = hex2(rgb(hex).map((v) => v + (to - v) * k)); if (Math.min(contrast(c, background), contrast(c, tint(c, background))) >= 4.6) return c; }
   return to ? '#ffffff' : '#000000';
 }
-export const onColor = (hex: string) => (contrast(hex, '#ffffff') >= 4.5 ? '#ffffff' : contrast(hex, '#13201c') >= contrast(hex, '#ffffff') ? '#13201c' : '#ffffff');
+/** Black or white always reaches 4.5:1 on any colour; the softer ink is used where it is enough. */
+export const onColor = (hex: string) => ['#ffffff', '#13201c'].find((c) => contrast(hex, c) >= 4.5) ?? '#000000';

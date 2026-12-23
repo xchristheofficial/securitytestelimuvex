@@ -45,11 +45,14 @@ function strip(url: string, data: any) {
   return { ...rest, students: rest.students?.map(({ balance_minor, ...s }: any) => s) };
 }
 
-export async function keep(user: string, url: string, data: unknown): Promise<void> {
-  if (!cacheable(url)) return;
+let wipes = 0;
+/** Read before a request starts and passed to keep(), so an answer that arrives after sign-out is not saved. */
+export const session = () => wipes;
+export async function keep(user: string, url: string, data: unknown, since = wipes): Promise<void> {
+  if (!cacheable(url) || since !== wipes) return;
   const k = `${user} ${url}`;
   const sealed = await seal(strip(url, data), k);
-  await run('cache', 'readwrite', (s) => s.put({ ...sealed, at: Date.now() }, k));
+  if (since === wipes) await run('cache', 'readwrite', (s) => s.put({ ...sealed, at: Date.now() }, k));
 }
 export async function recall<T>(user: string, url: string): Promise<{ data: T; at: number } | null> {
   const k = `${user} ${url}`, row = await run<any>('cache', 'readonly', (s) => s.get(k));
@@ -59,7 +62,7 @@ export async function recall<T>(user: string, url: string): Promise<{ data: T; a
 }
 export const clearCache = () => run('cache', 'readwrite', (s) => s.clear());
 /** Forget everything, including the key, so whatever remains on disk is unreadable. */
-export async function wipe(): Promise<void> { for (const s of ['cache', 'queue', 'keys']) await run(s, 'readwrite', (x) => x.clear()); }
+export async function wipe(): Promise<void> { wipes++; for (const s of ['cache', 'queue', 'keys']) await run(s, 'readwrite', (x) => x.clear()); }
 
 export async function enqueue(q: Queued & { body: unknown }): Promise<void> { const { body, ...rest } = q; const sealed = await seal(body, q.id); await run('queue', 'readwrite', (s) => s.put({ ...rest, body: sealed })); }
 export async function queued(user: string): Promise<Queued[]> { return (await run<QueuedRow[]>('queue', 'readonly', (s) => s.getAll())).filter((q) => q.user === user).sort((a, b) => a.at - b.at).map(({ body, ...q }) => q); }

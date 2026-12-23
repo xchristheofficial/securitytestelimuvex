@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import type { Row } from '../lib/api.ts';
-import { clock, date, dateTime, localParts, money, percent } from '../lib/format.ts';
+import { clock, date, dateTime, localParts, money, moneyBig, percent } from '../lib/format.ts';
 import { useGet, useSchool } from '../lib/session.tsx';
 import { Badge, Empty, Link, Load, PageHead, Panel, Stats } from '../ui/kit.tsx';
 
@@ -42,7 +42,7 @@ export function Home() {
     const taken = d.registers?.filter((r: Row) => r.taken).length;
     return <div className="stack"><PageHead title={date(d.today, { weekday: 'long', day: 'numeric', month: 'long' })} />
       {steps && !!waiting.length && <Panel title={`Getting your school ready: ${steps.length - waiting.length} of ${steps.length} done`} flush><ol className="list">{steps.map((s) => <li key={s.label}><Link to={s.to}>{s.done ? <Check size={18} color="var(--good)" aria-label="Done" /> : <span className="avatar" style={{ width: 20, height: 20 }} aria-hidden />}<span className={`grow ${s.done ? 'muted' : ''}`}>{s.label}</span>{!s.done && <ChevronRight size={17} aria-hidden />}</Link></li>)}</ol></Panel>}
-      {!!d.periods.length && <Panel title={d.lessons.length ? (isStaff ? 'Your lessons today' : 'Lessons today') : 'No lessons for you today'} actions={<Link to="/timetable" className="small">Whole week</Link>} flush>{d.lessons.length ? <DayStrip periods={d.periods} lessons={d.lessons} /> : null}</Panel>}
+      {!!d.periods.length && (d.lessons.length > 0 || !isStaff || can('learning.teach') && !can('academics.manage')) && <Panel title={d.lessons.length ? (isStaff ? 'Your lessons today' : 'Lessons today') : 'No lessons for you today'} actions={<Link to="/timetable" className="small">Whole week</Link>} flush>{d.lessons.length ? <DayStrip periods={d.periods} lessons={d.lessons} /> : null}</Panel>}
       {d.students?.map((s: Row) => { const t = TODAY[s.today_status]; return <Panel key={s.id} title={<Link to={`/students/${s.id}`}>{s.is_me ? 'Your record' : `${s.first_name} ${s.last_name}`}</Link>} actions={t ? <Badge kind={t[1]}>{t[0]}</Badge> : <Badge>No register yet today</Badge>}><div className="row" style={{ gap: 24 }}><span><b>{s.class_name ?? 'No class yet'}</b></span><span>{percent(s.attended, s.marked)} attendance</span>{s.balance_minor !== undefined && (s.balance_minor > 0 ? <Link to="/finance">{money(s.balance_minor)} to pay</Link> : <span className="muted">No fees owing</span>)}</div></Panel>; })}
       <div className="split"><div className="stack">
         {!!d.todo.length && <Panel title="Waiting for you" flush><ul className="list">{d.todo.map((t: Row) => <li key={t.link + t.label}><Link to={t.link}><b className="num" style={{ minWidth: 28 }}>{t.count}</b><span className="grow">{t.label}</span><ChevronRight size={17} aria-hidden /></Link></li>)}</ul></Panel>}
@@ -52,7 +52,7 @@ export function Home() {
         <Panel title="Notices" actions={<Link to="/announcements" className="small">All notices</Link>} flush>{d.announcements.length ? <ul className="list">{d.announcements.map((a: Row) => <li key={a.id}><Link to="/announcements"><span className="grow"><b>{a.title}</b><span className="muted small" style={{ display: 'block' }}>{a.body.slice(0, 130)}{a.body.length > 130 ? '…' : ''}</span></span></Link></li>)}</ul> : <Empty title="No notices" />}</Panel>
       </div><div className="stack">
         {d.school && <Stats items={[{ label: 'Students', value: d.school.students, to: '/students' }, { label: 'Staff', value: d.school.staff, ...(can('staff.read') ? { to: '/staff' } : {}) }, { label: 'On leave today', value: d.school.on_leave, ...(can('staff.read', 'leave.approve') ? { to: '/leave' } : {}) }, { label: 'Visitors on site', value: d.school.visitors, ...(can('visitors.manage') ? { to: '/visitors' } : {}) }]} />}
-        {d.finance && <Stats items={[{ label: 'Fees collected', value: money(d.finance.collected), to: '/finance' }, { label: 'Outstanding', value: money(d.finance.outstanding), to: '/finance?tab=invoices' }, { label: 'Overdue', value: money(d.finance.overdue), to: '/finance?tab=invoices&state=overdue', bad: d.finance.overdue > 0 }]} />}
+        {d.finance && <Stats money items={[{ label: 'Fees collected', value: moneyBig(d.finance.collected), to: '/finance' }, { label: 'Outstanding', value: moneyBig(d.finance.outstanding), to: '/finance?tab=invoices' }, { label: 'Overdue', value: moneyBig(d.finance.overdue), to: '/finance?tab=invoices&state=overdue', bad: d.finance.overdue > 0 }]} />}
         <Panel title="Coming up" actions={<Link to="/calendar" className="small">Calendar</Link>} flush>{d.events.length ? <ul className="list">{d.events.map((e: Row) => <li key={e.id}><div className="item"><div><b>{e.title}</b><p className="muted small">{dateTime(e.starts_at)}{e.location ? `, ${e.location}` : ''}</p></div></div></li>)}</ul> : <Empty title="Nothing planned" />}</Panel>
       </div></div></div>;
   }}</Load>;

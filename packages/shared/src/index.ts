@@ -16,8 +16,8 @@ export function toMinor(input: string, currency: string): number | null {
   const value = Number(m[1] + fraction.padEnd(digits, '0'));
   return Number.isSafeInteger(value) ? value : null;
 }
-export function formatMoney(minor: number, currency: string, locale = 'en'): string {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(minor / 10 ** minorDigits(currency));
+export function formatMoney(minor: number, currency: string, locale = 'en', o: Intl.NumberFormatOptions = {}): string {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, ...o }).format(minor / 10 ** minorDigits(currency));
 }
 export function gradeFor(percent: number, bands: { label: string; min_percent: number; points: number; descriptor?: string | null }[]) {
   return [...bands].sort((a, b) => b.min_percent - a.min_percent).find((b) => percent >= b.min_percent) ?? null;
