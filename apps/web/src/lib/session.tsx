@@ -50,7 +50,7 @@ export function SchoolProvider({ slug, children, fallback }: { slug: string; chi
     if (!data) return null;
     setLocale({ locale: data.school.locale, timezone: data.school.timezone, currency: data.school.currency });
     const isStaff = !data.role_keys.length || data.role_keys.some((k: string) => k !== 'student' && k !== 'parent');
-    return { school: data.school, base: url, can: (...p) => p.some((x) => data.permissions.includes(x)), me: data.me, isStaff, today: data.today, url: (path) => `/s/${slug}${path}` };
+    return { school: data.school, base: url, can: (...p) => p.some((x) => data.permissions.includes(x)), me: data.me, isStaff, today: data.today, url: (path) => `/s/${slug}${path === '/' ? '' : path}` };
   }, [data, slug, url]);
   if (!mine) return fallback(new ApiError(404, 'not_found', 'You do not have access to this school.'));
   if (!value) return fallback(error);

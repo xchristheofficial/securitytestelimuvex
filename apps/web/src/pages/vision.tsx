@@ -11,12 +11,16 @@ import { Badge, Button, Confirm, Empty, Link, Load, PageHead, Panel, Segmented, 
 import { classOptions } from './people.tsx';
 
 export function Vision() {
-  const { can, today } = useSchool(), manage = can('vision.manage'), { f, set } = useFilters({ tab: 'log', on: today }), log = useGet<Row[]>(f('tab') === 'log' ? `/vision/events?on_date=${f('on')}` : null, { every: 30_000 });
+  const { can, today } = useSchool(), on = useScanningOn(), manage = can('vision.manage'), { f, set } = useFilters({ tab: 'log', on: today }), log = useGet<Row[]>(f('tab') === 'log' ? `/vision/events?on_date=${f('on')}` : null, { every: 30_000 });
   return <div className="stack"><PageHead title="Gate and ID cards" note="Attendance by ID card. ELIMUVEX reads the code on the card and never recognises faces.">{manage && <Link className="btn" to="/vision/cards">ID cards</Link>}{can('vision.scan') && <Link className="btn main" to="/vision/scan"><ScanLine size={17} aria-hidden />Scan cards</Link>}</PageHead>
+    {!on && f('tab') === 'log' && <ScanningOff />}
     {manage && <Tabs tabs={[['log', 'Gate log'], ['settings', 'Settings'], ['consent', 'Consent register']]} value={f('tab')} onChange={(v) => set('tab', v)} />}
     {f('tab') === 'log' && <Panel flush title={`Gate log, ${date(f('on'))}`} actions={<input className="in short" type="date" aria-label="Day" max={today} value={f('on')} onChange={(e) => set('on', e.target.value)} />}><Load q={log}>{(l) => <Table caption="Gate log" rows={l} empty={<Empty title="No scans on this day" />} cols={[{ h: 'Student', cell: (e) => name(e) }, { h: 'Class', cell: (e) => e.class_name }, { h: 'Time', cell: (e) => time(e.at) }, { h: 'Direction', cell: (e) => <Badge kind={e.direction === 'in' ? 'good' : 'info'}>{e.direction === 'in' ? 'Arrived' : 'Left'}</Badge> }, { h: 'Where', cell: (e) => e.location }]} />}</Load></Panel>}
     {f('tab') === 'settings' && manage && <Capabilities />}{f('tab') === 'consent' && manage && <Consents />}</div>;
 }
+/** False only when the school is known to have scanning switched off, so a gate that has lost its connection keeps working. */
+const useScanningOn = () => useGet('/vision').data?.capabilities.find((c: Row) => c.id === 'qr_attendance')?.enabled !== false;
+const ScanningOff = () => <p className="notice warn"><b>ID card scanning is switched off for this school.</b> {useSchool().can('vision.manage') ? <Link to="/vision?tab=settings">Turn it on in Settings</Link> : 'Ask a school administrator to turn it on.'}</p>;
 const ABOUT: Record<string, [string, string]> = {
   qr_attendance: ['ID card scanning', 'Staff scan the code printed on a student’s card. The picture stays on the scanning device; only the code is sent.'],
   biometric_attendance: ['Face or fingerprint attendance', 'Locked. The database refuses to turn this on until a validation for accuracy, bias, consent and data protection has been recorded for this server. No biometric software is included in ELIMUVEX today.'],
@@ -40,16 +44,16 @@ function ConsentForm({ id, onClose, send }: { id: string; onClose: () => void; s
 
 // ---- scanning. Frames are read on this device and thrown away; only the text in the code is sent.
 export function Scan() {
-  const { school } = useSchool(), { keep } = useAct(), video = useRef<HTMLVideoElement>(null), [dir, setDir] = useState<'in' | 'out'>('in'), [place, setPlace] = useState(() => localStorage.getItem('evx-gate') ?? ''), [cam, setCam] = useState<'off' | 'on' | string>('off'), [typed, setTyped] = useState(''), [last, setLast] = useState<Row | null>(null), [n, setN] = useState(0);
+  const { school } = useSchool(), on = useScanningOn(), { keep } = useAct(), video = useRef<HTMLVideoElement>(null), [dir, setDir] = useState<'in' | 'out'>('in'), [place, setPlace] = useState(() => localStorage.getItem('evx-gate') ?? ''), [cam, setCam] = useState<'off' | 'on' | string>('off'), [typed, setTyped] = useState(''), [last, setLast] = useState<Row | null>(null), [n, setN] = useState(0);
   const recent = useRef(new Map<string, number>()), state = useRef({ dir, place }); state.current = { dir, place };
-  const read = useCallback(async (raw: string) => {
+  const read = useCallback(async (raw: string, typedIn = false) => {
     const code = raw.trim(), key = code + state.current.dir, seen = recent.current.get(key);
     // The camera sees the same card many times a second.
-    if (!code || (seen && Date.now() - seen < 8000)) return;
+    if (!code || (!typedIn && seen && Date.now() - seen < 8000)) return;
     recent.current.set(key, Date.now());
     if (!code.startsWith('EVX1.')) { setLast({ bad: 'That is not an ELIMUVEX ID card.' }); navigator.vibrate?.([80, 60, 80]); return; }
     const r = await keep('POST', '/vision/scan', { code, direction: state.current.dir, scanned_at: new Date().toISOString(), location: state.current.place || null }, 'Card scan', 'Scanned');
-    if (!r) { recent.current.delete(key); setLast({ bad: 'Not accepted. See the message on screen.' }); navigator.vibrate?.([80, 60, 80]); return; }
+    if (!r) { setLast({ bad: 'Not accepted. See the message on screen.' }); navigator.vibrate?.([80, 60, 80]); return; }
     navigator.vibrate?.(60); setN((x) => x + 1); setLast(r.queued ? { queued: true } : { ...r.data, direction: state.current.dir });
   }, [keep]);
   const latest = useRef(read); latest.current = read;
@@ -82,13 +86,13 @@ export function Scan() {
     return () => { live = false; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };
   }, [cam]);
   return <div className="stack"><PageHead back={['/vision', 'Gate and ID cards']} title="Scan cards" note={n ? `${n} scanned since you opened this page` : undefined}><Segmented name="dir" label="Direction" value={dir} onChange={setDir} options={[['in', 'Arriving'], ['out', 'Leaving']]} /></PageHead>
-    <div className="split"><div className="stack">
+    {!on ? <ScanningOff /> : <div className="split"><div className="stack">
       <div className="camera">{cam === 'on' ? <><video ref={video} muted playsInline aria-label="Camera" /><div className="frame" aria-hidden /></> : <div><p>{cam === 'off' ? 'Point the camera at the code on the card. Pictures are not saved or sent.' : cam}</p><Button kind="main" onClick={() => setCam('on')}>{cam === 'off' ? 'Start camera' : 'Try again'}</Button></div>}</div>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); void read(typed); setTyped(''); }}><input className="in grow" aria-label="Card code" placeholder="Card code, from a USB scanner or typed" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /><Button type="submit" disabled={!typed.trim()}>Enter</Button></form>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); void read(typed, true); setTyped(''); }}><input className="in grow" aria-label="Card code" placeholder="Card code, from a USB scanner or typed" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} /><Button type="submit" disabled={!typed.trim()}>Enter</Button></form>
       <div className="field"><label htmlFor="place">This gate or door <span className="muted">(optional)</span></label><input id="place" className="in" maxLength={60} value={place} onChange={(e) => { setPlace(e.target.value); localStorage.setItem('evx-gate', e.target.value); }} /></div></div>
       <div aria-live="assertive">{!last ? <Panel title="Last card"><p className="muted">The student’s name appears here after each scan.</p></Panel> : last.bad ? <p className="notice bad"><b>{last.bad}</b></p> : last.queued ? <p className="notice warn"><b>Saved on this device.</b> You are offline, so the card has not been checked. Look at the name on the card yourself.</p>
         : <Panel title={last.duplicate ? 'Already scanned' : last.direction === 'in' ? 'Arrived' : 'Leaving'}><p style={{ fontSize: '1.7rem', fontWeight: 700, lineHeight: 1.2 }}>{name(last.student)}</p><p className="muted">{last.student.class_name ?? 'No class'}, {last.student.admission_no}, {time(last.at)}</p>
-          {last.direction === 'out' && <><h3 style={{ marginTop: 18 }}>May be collected by</h3>{last.collectors.length ? <ul className="stack tight" style={{ marginTop: 8 }}>{last.collectors.map((c: Row) => <li key={c.full_name}><b>{c.full_name}</b>, {c.relationship}{c.phone && <>, <a href={`tel:${c.phone}`}>{c.phone}</a></>}</li>)}</ul> : <p className="notice bad" style={{ marginTop: 8 }}>Nobody is listed as allowed to collect this child. Check with {school.name}’s office.</p>}</>}</Panel>}</div></div></div>;
+          {last.direction === 'out' && <><h3 style={{ marginTop: 18 }}>May be collected by</h3>{last.collectors.length ? <ul className="stack tight" style={{ marginTop: 8 }}>{last.collectors.map((c: Row) => <li key={c.full_name}><b>{c.full_name}</b>, {c.relationship}{c.phone && <>, <a href={`tel:${c.phone}`}>{c.phone}</a></>}</li>)}</ul> : <p className="notice bad" style={{ marginTop: 8 }}>Nobody is listed as allowed to collect this child. Check with {school.name}’s office.</p>}</>}</Panel>}</div></div>}</div>;
 }
 
 // ---- ID cards

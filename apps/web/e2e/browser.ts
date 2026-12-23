@@ -5,9 +5,9 @@ import { dirname, join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright-core';
 
 export const BASE = process.env.E2E_URL ?? 'http://localhost:4000', PASSWORD = 'correct horse battery staple';
-export async function launch(): Promise<Browser> {
+export async function launch(extra: string[] = []): Promise<Browser> {
   const installed = process.env.CHROME_PATH ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => existsSync(p));
-  const fake = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
+  const fake = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...extra];
   if (!installed) {
     // The packaged build is for Linux servers with no browser. This variable makes it unpack the system libraries it needs too.
     process.env.AWS_LAMBDA_JS_RUNTIME ??= 'nodejs22.x';
