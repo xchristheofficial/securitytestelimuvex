@@ -1,0 +1,58 @@
+name: CI
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      # The development database is version 17; backups need client tools at least that new.
+      - run: sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-17
+      - run: npm run setup
+      - run: npm test
+        env: { PG_BIN: /usr/lib/postgresql/17/bin }
+      - run: npm run build
+      - name: The API document matches the code
+        run: npm run openapi && git diff --exit-code docs/openapi.json
+      - run: npm run test:e2e
+        env: { SHOTS: /tmp/e2e }
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: browser-screenshots, path: /tmp/e2e, if-no-files-found: ignore, retention-days: 5 }
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Start the whole stack as a school would
+        run: |
+          key() { openssl rand -base64 32; }; word() { openssl rand -hex 16; }
+          cat > .env <<EOF
+          PUBLIC_URL=https://localhost
+          SITE_HOST=localhost
+          DATA_ENCRYPTION_KEY=$(key)
+          CARD_SIGNING_KEY=$(key)
+          BACKUP_KEY=$(key)
+          DB_ADMIN_PASSWORD=$(word)
+          DB_OWNER_PASSWORD=$(word)
+          DB_APP_PASSWORD=$(word)
+          DB_AUTH_PASSWORD=$(word)
+          EOF
+          mkdir -p backups && sudo chown 1000:1000 backups
+          docker compose up -d --build
+          for i in $(seq 30); do curl -fsk https://localhost/readyz && break; sleep 2; done
+          curl -fsk https://localhost/readyz
+          docker compose run --rm backup
+      - if: failure()
+        run: docker compose logs --tail 100

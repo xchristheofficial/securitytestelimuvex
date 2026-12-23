@@ -9,6 +9,7 @@ import { toast } from '../ui/feedback.tsx';
 import { FormModal } from '../ui/form.tsx';
 import { Badge, Button, Confirm, Empty, Link, Load, PageHead, Panel, Segmented, Select, Table, Tabs, useFilters } from '../ui/kit.tsx';
 import { classOptions } from './people.tsx';
+import { PRINT_LABEL, printPage } from '../lib/native.ts';
 
 export function Vision() {
   const { can, today } = useSchool(), on = useScanningOn(), manage = can('vision.manage'), { f, set } = useFilters({ tab: 'log', on: today }), log = useGet<Row[]>(f('tab') === 'log' ? `/vision/events?on_date=${f('on')}` : null, { every: 30_000 });
@@ -101,7 +102,7 @@ export function Cards() {
   const codes = issued.map((c) => c.code).join();
   useEffect(() => { let live = true; void Promise.all(codes.split(',').filter(Boolean).map(async (c) => [c, await QR.toDataURL(c, { margin: 1, width: 260, errorCorrectionLevel: 'M' })] as const)).then((x) => { if (live) setImg(Object.fromEntries(x)); }); return () => { live = false; }; }, [codes]);
   const replace = async (c: Row) => { try { await send('POST', '/vision/cards', { student_ids: [c.student_id], replace: true }, 'New card ready to print. The old one no longer works.'); setAsk(null); } catch (e) { toast((e as Error).message, 'bad'); } };
-  return <div className="stack"><PageHead back={['/vision', 'Gate and ID cards']} title="ID cards">{!!classes.length && <Select label="Class" value={cls} onChange={(v) => set('class_id', v)} options={classes} />}{missing > 0 && <Button kind={issued.length ? undefined : 'main'} run={() => tap('POST', '/vision/cards', { class_id: cls }, 'Cards issued')}>Issue {missing} {missing === 1 ? 'card' : 'cards'}</Button>}{issued.length > 0 && <Button kind="main" icon={<Printer size={17} />} onClick={() => print()}>Print</Button>}</PageHead>
+  return <div className="stack"><PageHead back={['/vision', 'Gate and ID cards']} title="ID cards">{!!classes.length && <Select label="Class" value={cls} onChange={(v) => set('class_id', v)} options={classes} />}{missing > 0 && <Button kind={issued.length ? undefined : 'main'} run={() => tap('POST', '/vision/cards', { class_id: cls }, 'Cards issued')}>Issue {missing} {missing === 1 ? 'card' : 'cards'}</Button>}{issued.length > 0 && <Button kind="main" icon={<Printer size={17} />} onClick={printPage}>{PRINT_LABEL}</Button>}</PageHead>
     {a && !classes.length && <Panel><Empty title="Add a class first" /></Panel>}
     {cls && <Load q={q}>{(l) => !l.length ? <Panel><Empty title="No students in this class" /></Panel> : <><p className="muted noprint">The code holds a random number signed by this server. It contains no name or personal details, and a cancelled card stops working at once.</p>
       <div className="idcards">{issued.map((c) => <div key={c.card_id}><div className="idcard"><div className="band">{school.name}</div><div className="who"><b>{name(c)}</b><p>{c.class_name}</p><p className="code">{c.admission_no}</p>{school.phone && <p className="small">If found, call {school.phone}</p>}</div>{img[c.code] && <img src={img[c.code]} alt={`Code for ${name(c)}`} />}</div><div className="row noprint" style={{ marginTop: 6 }}><Button sm onClick={() => setAsk({ ...c, kind: 'replace' })}>Replace</Button><Button sm kind="plain" onClick={() => setAsk({ ...c, kind: 'cancel' })}>Cancel card</Button></div></div>)}</div>

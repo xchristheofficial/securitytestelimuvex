@@ -1,0 +1,13 @@
+{
+  "name": "@elimuvex/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Windows, macOS and Linux shell around the web app (Tauri).",
+  "scripts": {
+    "dev:desktop": "tauri dev",
+    "bundle": "tauri build",
+    "icons": "tauri icon ../web/public/icons/icon-1024.png"
+  },
+  "devDependencies": { "@tauri-apps/cli": "^2.13.1" }
+}

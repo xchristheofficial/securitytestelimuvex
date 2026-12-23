@@ -10,6 +10,7 @@ import { SchoolLogo } from '../ui/files.tsx';
 import { FormModal, type Field } from '../ui/form.tsx';
 import { Badge, Bar, Button, Empty, Link, Load, Modal, PageHead, Pager, Panel, Search, Select, Stats, Table, Tabs, useFilters, useGo } from '../ui/kit.tsx';
 import { classOptions } from './people.tsx';
+import { PRINT_LABEL, printPage } from '../lib/native.ts';
 
 export const STATE: Record<string, any> = { paid: 'good', part_paid: 'info', due: undefined, overdue: 'bad', void: undefined };
 export const STATE_LABEL: Record<string, string> = { paid: 'Paid', part_paid: 'Part paid', due: 'Due', overdue: 'Overdue', void: 'Void' };
@@ -57,7 +58,7 @@ export function Decide({ title, path, onClose, children }: { title: string; path
 
 export function Invoice() {
   const { id = '' } = useParams(), { school, can, today } = useSchool(), q = useGet(`/invoices/${id}`), { send } = useAct(), [open, setOpen] = useState<string>(''), go = useGo();
-  return <Load q={q} rows={8}>{(i) => <div className="stack"><PageHead back={['/finance?tab=invoices', 'Invoices']} title={`Invoice ${i.number}`} note={<><Link to={`/students/${i.student_id}?tab=fees`}>{name(i)}</Link>, {i.class_name ?? 'no class'}</>}><Badge kind={STATE[i.state]}>{STATE_LABEL[i.state]}</Badge><Button icon={<Printer size={17} />} onClick={() => print()}>Print</Button>{can('finance.approve') && !i.voided && !i.payments.some((p: Row) => !p.voided_at) && <Button kind="bad" onClick={() => setOpen('void')}>Void</Button>}{can('finance.write') && !i.voided && i.balance_minor > 0 && <Button kind="main" onClick={() => setOpen('pay')}>Record payment</Button>}</PageHead>
+  return <Load q={q} rows={8}>{(i) => <div className="stack"><PageHead back={['/finance?tab=invoices', 'Invoices']} title={`Invoice ${i.number}`} note={<><Link to={`/students/${i.student_id}?tab=fees`}>{name(i)}</Link>, {i.class_name ?? 'no class'}</>}><Badge kind={STATE[i.state]}>{STATE_LABEL[i.state]}</Badge><Button icon={<Printer size={17} />} onClick={printPage}>{PRINT_LABEL}</Button>{can('finance.approve') && !i.voided && !i.payments.some((p: Row) => !p.voided_at) && <Button kind="bad" onClick={() => setOpen('void')}>Void</Button>}{can('finance.write') && !i.voided && i.balance_minor > 0 && <Button kind="main" onClick={() => setOpen('pay')}>Record payment</Button>}</PageHead>
     <article className="paper"><header><div className="brandmark" style={{ '--mark-bg': 'var(--brand)', '--mark': 'var(--on-brand)' } as any}><SchoolLogo school={school} /><div><b style={{ fontSize: '1.2rem' }}>{school.name}</b><span className="small">{[school.address, school.phone].filter(Boolean).join(', ')}</span></div></div><div className="small"><b>Invoice {i.number}</b><br />Issued {date(i.issued_on)}<br />Due {date(i.due_on)}</div></header>
       {i.voided && <p className="notice bad" style={{ marginBottom: 16 }}>Void. {i.void_reason}</p>}
       <dl className="dl" style={{ marginBottom: 16 }}><dt>Student</dt><dd className="strong">{name(i)}</dd><dt>Admission no.</dt><dd className="code">{i.admission_no}</dd><dt>Class</dt><dd>{i.class_name ?? '–'}</dd>{i.term && <><dt>Term</dt><dd>{i.term}</dd></>}</dl>

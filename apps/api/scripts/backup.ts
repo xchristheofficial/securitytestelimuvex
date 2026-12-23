@@ -72,6 +72,7 @@ const mb = (n: number) => `${(n / 1_048_576).toFixed(1)} MB`;
 
 async function create() {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const cut of readdirSync(dir).filter((f) => /^elimuvex-.*\.evxb\.part$/.test(f))) rmSync(join(dir, cut));
   const file = join(dir, `elimuvex-${new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}.evxb`), part = `${file}.part`, c = connection(link());
   try {
     const out = createWriteStream(part, { mode: 0o600 }), s = new Sealer(out);

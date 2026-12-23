@@ -21,9 +21,21 @@ function serviceWorker(): Plugin {
     },
   };
 }
-export default defineConfig({
-  plugins: [react(), serviceWorker()],
-  build: { target: 'es2022', chunkSizeWarningLimit: 700 },
+/** Phone and desktop builds are served from inside the app, so no server sends security headers: the same rules go in the page. */
+function nativePage(api: string): Plugin {
+  const csp = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost ${api}; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'`;
+  // Shown by the phone app when its web component is too old for this page, so it must use nothing modern.
+  const old = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ELIMUVEX</title><style>body{margin:0;padding:80px 24px;font:18px/1.5 sans-serif;background:#fff;color:#14211d}h1{font-size:24px}</style></head><body><h1>ELIMUVEX could not open</h1><p>This phone&#8217;s web component is probably out of date. In the app store, update <b>Android System WebView</b> and <b>Chrome</b> (on an iPhone, update iOS), then open ELIMUVEX again.</p></body></html>`;
+  return { name: 'elimuvex-native', generateBundle() { this.emitFile({ type: 'asset', fileName: 'update.html', source: old }); }, transformIndexHtml: (html) => html.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`).replace(/\s*<link rel="manifest"[^>]*>/, '') };
+}
+function apiUrl(): string {
+  const u = process.env.VITE_API_URL ?? '';
+  if (!/^https:\/\/[\w.-]+(:\d+)?\/?$/.test(u)) throw new Error('Set VITE_API_URL to the address of your ELIMUVEX server, for example VITE_API_URL=https://school.example.org');
+  return u.replace(/\/$/, '');
+}
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), mode === 'native' ? nativePage(apiUrl()) : serviceWorker()],
+  build: { target: 'es2022', chunkSizeWarningLimit: 700, outDir: mode === 'native' ? 'dist-native' : 'dist' },
   server: { allowedHosts: true, proxy: { '/api': process.env.API_URL ?? 'http://127.0.0.1:4000' } },
   test: { include: ['test/**/*.test.ts'], environment: 'node' },
-} as any);
+}) as any);

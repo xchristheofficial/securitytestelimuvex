@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ELIMUVEX",
+  "version": "0.1.0",
+  "identifier": "com.elimuvex.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev:web --prefix ../..",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build:native -w @elimuvex/web --prefix ../..",
+    "frontendDist": "../../web/dist-native"
+  },
+  "app": {
+    "windows": [{ "title": "ELIMUVEX", "width": 1280, "height": 840, "minWidth": 380, "minHeight": 560 }],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Education",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}
