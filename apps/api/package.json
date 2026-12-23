@@ -1,0 +1,46 @@
+{
+  "name": "@elimuvex/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "node scripts/build.mjs",
+    "start": "node dist/server.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "db:start": "tsx scripts/db-start.ts",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:demo": "tsx scripts/demo.ts",
+    "db:backup": "bash scripts/backup.sh",
+    "openapi": "tsx scripts/openapi.ts"
+  },
+  "dependencies": {
+    "@elimuvex/shared": "*",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fastify/swagger": "^9.10.0",
+    "@node-rs/argon2": "^2.2.2",
+    "fastify": "^5.12.10",
+    "fastify-plugin": "^5.0.0",
+    "fastify-type-provider-zod": "^7.0.0",
+    "nodemailer": "^11.1.0",
+    "openapi-types": "^12.1.3",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "*",
+    "@types/pg": "^8.0.0",
+    "embedded-postgres": "17.12.0-beta.19",
+    "esbuild": "*",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
