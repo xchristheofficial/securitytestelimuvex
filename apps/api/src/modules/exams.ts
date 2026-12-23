@@ -27,6 +27,9 @@ async function classResults(tx: Tx, examId: string, classId: string) {
   return { papers, marks, students, ranking: rank(students as any, papers as any, marks as any) };
 }
 
+/** Published results keep the scale they were published with. */
+const scaleOf = async (tx: Tx, examId: string): Promise<any[]> => (await tx.one('select scale from exams where id = $1', [examId], 'Exam not found')).scale ?? tx.q('select label, min_percent, points, descriptor from grade_bands order by min_percent desc');
+
 export function examRoutes(r: Router) {
   const sees = (ctx: TenantCtx) => ctx.can('exams.manage', 'learning.teach', 'learning.manage_all');
   r.get('/exams', { perm: 'member', summary: 'Exams. Students and parents see published ones' }, ({ tx, ctx }) => tx.q(`select e.*, t.name as term, y.name as academic_year, (select count(*) from exam_papers p where p.school_id = e.school_id and p.exam_id = e.id) as papers from exams e join terms t on t.school_id = e.school_id and t.id = e.term_id join academic_years y on y.school_id = t.school_id and y.id = t.academic_year_id
@@ -75,20 +78,20 @@ export function examRoutes(r: Router) {
     const papers = await tx.q(`${PAPERS} where p.exam_id = $1`, [params.id]);
     if (!papers.length) throw conflict('Add papers before publishing.');
     const missing = papers.reduce((n, p) => n + Math.max(0, p.enrolled - p.entered), 0);
-    if (missing && !body.allow_missing) throw conflict(`${missing} marks are still missing. Publish anyway to leave them blank.`);
-    const e = await tx.one(`update exams set status = 'published', published_at = now() where id = $1 and status = 'marking' returning name`, [params.id], 'This exam is already published.');
+    if (missing && !body.allow_missing) throw conflict(`${missing === 1 ? '1 mark is' : `${missing} marks are`} still missing. Publish anyway to leave them blank.`);
+    const e = await tx.one(`update exams set status = 'published', published_at = now(), scale = $2 where id = $1 and status = 'marking' returning name`, [params.id, JSON.stringify(await tx.q('select label, min_percent, points, descriptor from grade_bands order by min_percent desc'))], 'This exam is already published.');
     const ids = (await tx.q('select distinct m.student_id from exam_marks m join exam_papers p on p.school_id = m.school_id and p.id = m.paper_id where p.exam_id = $1', [params.id])).map((x: Row) => x.student_id);
     await tx.notify([...await studentUsers(tx, ids), ...await guardianUsers(tx, ids)], 'Results published', e.name, '/exams');
     return { published: ids.length };
   });
   r.post('/exams/:id/reopen', { perm: 'exams.manage', body: S.voidInput, summary: 'Reopen published results for correction, with a reason' }, async ({ tx, params, body }) => {
-    await tx.one(`update exams set status = 'marking', published_at = null where id = $1 and status = 'published' returning id`, [params.id]);
+    await tx.one(`update exams set status = 'marking', published_at = null, scale = null where id = $1 and status = 'published' returning id`, [params.id]);
     await tx.audit('reopen', 'exams', params.id, { reason: body.reason });
     return { ok: true };
   });
   r.get('/exams/:id/results', { perm: ['exams.manage', 'learning.teach', 'learning.manage_all'], query: z.object({ class_id: S.id }), summary: 'Class result sheet' }, async ({ tx, ctx, params, query }) => {
     if (!ctx.can('exams.manage', 'learning.manage_all') && !(await tx.maybe('select 1 from classes where id = $1 and class_teacher_id = app.my_staff_id()', [query.class_id]))) throw forbidden('Only the class teacher can see the whole result sheet.');
-    return { ...await classResults(tx, params.id, query.class_id), bands: await tx.q('select * from grade_bands order by min_percent desc') };
+    return { ...await classResults(tx, params.id, query.class_id), bands: await scaleOf(tx, params.id) };
   });
   r.get('/exams/:id/report/:studentId', { perm: 'member', summary: 'One report card' }, async ({ tx, ctx, params }) => {
     await assertVisibleStudent(tx, params.studentId);
@@ -99,7 +102,7 @@ export function examRoutes(r: Router) {
     const sat = await tx.maybe('select co.class_id, c.name from exam_marks m join exam_papers p on p.school_id = m.school_id and p.id = m.paper_id join courses co on co.school_id = p.school_id and co.id = p.course_id join classes c on c.school_id = co.school_id and c.id = co.class_id where p.exam_id = $1 and m.student_id = $2 limit 1', [params.id, params.studentId]);
     if (!sat) throw conflict('No marks are recorded for this student.');
     const { papers, marks, ranking } = await classResults(tx, params.id, sat.class_id);
-    const bands = await tx.q<any>('select * from grade_bands order by min_percent desc');
+    const bands = await scaleOf(tx, params.id);
     const mine = ranking.find((x) => x.student_id === params.studentId)!;
     const attendance = await tx.one(`select count(*) total, count(*) filter (where m.status in ('present', 'late')) attended from attendance_marks m join attendance_registers r on r.school_id = m.school_id and r.id = m.register_id join terms t on t.school_id = r.school_id and t.id = $2 where m.student_id = $1 and r.on_date between t.starts_on and t.ends_on`, [params.studentId, exam.term_id]);
     return {

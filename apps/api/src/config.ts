@@ -5,10 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 export const API_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_ROOT = resolve(API_ROOT, '../..');
+if (existsSync(resolve(REPO_ROOT, '.env'))) process.loadEnvFile(resolve(REPO_ROOT, '.env'));
 const env = process.env;
 const isProd = env.NODE_ENV === 'production';
-
-if (existsSync(resolve(REPO_ROOT, '.env'))) process.loadEnvFile(resolve(REPO_ROOT, '.env'));
 
 /** In production every secret must be supplied. In development one is created under .data and reused. */
 function secret(name: string): Buffer {

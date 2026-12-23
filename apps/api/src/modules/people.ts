@@ -99,7 +99,7 @@ export function peopleRoutes(r: Router) {
   // ---- staff
   r.get('/staff', { perm: 'staff.read', query: pageQuery.extend({ status: z.enum(['active', 'on_leave', 'left', 'all']).default('all') }), summary: 'Staff records' }, ({ tx, query }) => paged(tx, `select id, staff_no, full_name, email, phone, job_title, department, employment_type, status, hired_on, user_id is not null as has_login from staff where ($1::text is null or full_name ilike $1 or staff_no ilike $1 or job_title ilike $1 or department ilike $1) and ($2 = 'all' or status = $2) order by full_name`, [like(query.q), query.status], query));
   r.get('/staff/options', { perm: ['academics.manage', 'staff.read', 'library.manage'], summary: 'Active staff names, for choosing a person' }, ({ tx }) => tx.q(`select id, full_name, job_title from staff where status <> 'left' order by full_name`));
-  const staffRow = (ctx: TenantCtx, id: string, b: z.output<typeof S.staffInput>) => { const { national_id, ...rest } = b; return { ...rest, ...(national_id ? { national_id_enc: sealText(national_id, `staff:${ctx.school.id}:${id}`) } : {}) }; };
+  const staffRow = (ctx: TenantCtx, id: string, b: z.output<typeof S.staffInput>) => { const { national_id, ...rest } = b; return { ...rest, national_id_enc: national_id ? sealText(national_id, `staff:${ctx.school.id}:${id}`) : null }; };
   r.post('/staff', { perm: 'staff.write', body: S.staffInput, summary: 'Add a staff member' }, async ({ tx, ctx, body }) => {
     const id = crypto.randomUUID();
     const { national_id_enc, ...row } = await tx.insert('staff', { id, ...staffRow(ctx, id, body), staff_no: body.staff_no ?? await nextNo(tx, 'staff', 'STF-') });

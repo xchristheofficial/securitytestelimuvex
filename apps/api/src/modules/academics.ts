@@ -37,8 +37,10 @@ export function academicRoutes(r: Router) {
   crud(r, { path: '/periods', table: 'periods', schema: S.periodInput, read: 'member', write, order: 'starts_at', label: 'periods' });
 
   r.post('/classes/:id/promote', { perm: write, body: S.promoteInput, summary: 'Move students to another class, keeping their history' }, async ({ tx, body, params }) => {
-    await tx.one('select id from classes where id = $1', [body.to_class_id], 'Choose a class to move students into.');
+    const to = await tx.one('select name, capacity from classes where id = $1 for update', [body.to_class_id], 'Choose a class to move students into.');
     const moved = await tx.q(`update students set class_id = $1 where school_id = app.school_id() and class_id = $2 and status = 'active' and id = any($3) returning id`, [body.to_class_id, params.id, body.student_ids]);
+    const { n } = await tx.one(`select count(*) n from students where class_id = $1 and status = 'active'`, [body.to_class_id]);
+    if (to.capacity && n > to.capacity) throw conflict(`${to.name} holds ${to.capacity}, and this would make ${n} students.`);
     return { moved: moved.length };
   });
 

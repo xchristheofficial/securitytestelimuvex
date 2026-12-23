@@ -1,6 +1,6 @@
 export * from './permissions.ts';
 export * as schemas from './schemas.ts';
-export { GENDERS, ATTENDANCE, QUESTION_KINDS, PAYMENT_METHODS, AUDIENCES, CONCERN_CATEGORIES, APPLICATION_STATUSES } from './schemas.ts';
+export * from './lists.ts';
 
 /** Number of decimal digits a currency uses, from the runtime's CLDR data. */
 export function minorDigits(currency: string): number {

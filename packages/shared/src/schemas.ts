@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GENDERS, APPLICATION_STATUSES, ATTENDANCE, QUESTION_KINDS, PAYMENT_METHODS, AUDIENCES, CONCERN_CATEGORIES } from './lists.ts';
 import { ALL_PERMISSIONS, type Permission } from './permissions.ts';
 
 // ---- building blocks -------------------------------------------------------
@@ -61,7 +62,6 @@ export const gradeBandsInput = z.object({ bands: z.array(z.object({ label: text(
 export const promoteInput = z.object({ to_class_id: id, student_ids: z.array(id).min(1).max(500) });
 
 // ---- people ----------------------------------------------------------------
-export const GENDERS = ['female', 'male', 'other', 'undisclosed'] as const;
 export const studentInput = z.object({
   admission_no: optText(30), first_name: text(80), middle_name: optText(80), last_name: text(80), gender: z.enum(GENDERS).default('undisclosed'),
   date_of_birth: optDate, class_id: optId, enrolled_on: optDate, address: optText(300), previous_school: optText(120),
@@ -79,12 +79,10 @@ export const applicationInput = z.object({
   first_name: text(80), last_name: text(80), date_of_birth: isoDate, gender: z.enum(GENDERS).default('undisclosed'), grade_level_id: id,
   guardian_name: text(120), guardian_relationship: text(40), guardian_phone: text(40), guardian_email: optEmail, previous_school: optText(120), message: optText(2000),
 });
-export const APPLICATION_STATUSES = ['received', 'reviewing', 'offered', 'declined', 'withdrawn', 'enrolled'] as const;
 export const applicationUpdate = z.object({ status: z.enum(['received', 'reviewing', 'offered', 'declined', 'withdrawn']), decision_note: optText(1000) });
 export const enrolInput = z.object({ class_id: id });
 
 // ---- attendance ------------------------------------------------------------
-export const ATTENDANCE = ['present', 'absent', 'late', 'excused'] as const;
 export const registerInputAttendance = z.object({
   class_id: id, on_date: isoDate, session: z.enum(['day', 'am', 'pm']).default('day'),
   marks: z.array(z.object({ student_id: id, status: z.enum(ATTENDANCE), note: optText(200) })).min(1).max(1000),
@@ -100,7 +98,6 @@ export const quizInput = z.object({
   title: text(160), instructions: z.string().max(20_000).default(''), opens_at: optDateTime, closes_at: optDateTime,
   duration_minutes: z.number().int().min(1).max(600).nullish(), attempts_allowed: z.number().int().min(1).max(20).default(1), status: z.enum(['draft', 'published', 'closed']).default('draft'),
 });
-export const QUESTION_KINDS = ['single', 'multiple', 'true_false', 'numeric', 'short', 'essay'] as const;
 export const questionInput = z.object({
   kind: z.enum(QUESTION_KINDS), prompt: text(5000), points: z.number().min(0.5).max(100).default(1),
   options: z.array(z.object({ key: z.string().min(1).max(4), text: text(1000) })).max(10).default([]),
@@ -133,7 +130,6 @@ export const reportCommentInput = z.object({ student_id: id, comment: text(1000)
 export const feeItemInput = z.object({ name: text(120), amount_minor: positiveMoney, grade_level_id: optId, term_id: optId });
 export const invoiceRunInput = z.object({ class_ids: z.array(id).max(200).default([]), student_ids: z.array(id).max(1000).default([]), fee_item_ids: z.array(id).min(1, 'Choose at least one fee'), term_id: optId, due_on: isoDate })
   .refine((v) => v.class_ids.length + v.student_ids.length > 0, { message: 'Choose classes or students to bill', path: ['class_ids'] });
-export const PAYMENT_METHODS = ['cash', 'bank', 'mobile_money', 'card', 'cheque', 'other'] as const;
 export const paymentInput = z.object({ invoice_id: id, amount_minor: positiveMoney, method: z.enum(PAYMENT_METHODS), reference: optText(80), paid_on: isoDate })
   .refine((p) => p.method === 'cash' || !!p.reference, { message: 'Enter the transaction reference', path: ['reference'] });
 export const voidInput = z.object({ reason: text(300) });
@@ -142,7 +138,6 @@ export const decisionInput = z.object({ decision: z.enum(['approved', 'declined'
 export const leaveTypeInput = z.object({ name: text(60), days_per_year: z.number().int().min(0).max(366) });
 export const leaveInput = z.object({ leave_type_id: id, starts_on: isoDate, ends_on: isoDate, reason: optText(1000) });
 
-export const AUDIENCES = ['everyone', 'staff', 'students', 'parents'] as const;
 export const announcementInput = z.object({ title: text(160), body: text(10_000), audience: z.enum(AUDIENCES), class_id: optId, is_pinned: z.boolean().default(false) });
 export const conversationInput = z.object({ subject: text(160), recipient_ids: z.array(id).min(1).max(50), body: text(10_000) });
 export const messageInput = z.object({ body: text(10_000) });
@@ -160,7 +155,6 @@ export const eventInput = z.object({ title: text(160), description: optText(5000
 export const rsvpInput = z.object({ response: z.enum(['yes', 'no', 'maybe']) });
 export const visitorInput = z.object({ full_name: text(120), phone: optText(40), organisation: optText(120), purpose: text(200), host: optText(120), badge_no: optText(20) });
 export const behaviourInput = z.object({ student_id: id, kind: z.enum(['merit', 'incident']), category: text(60), points: z.number().int().min(0).max(100).default(1), description: text(2000), action_taken: optText(1000), share_with_parents: z.boolean().default(true) });
-export const CONCERN_CATEGORIES = ['physical', 'emotional', 'neglect', 'sexual', 'bullying', 'online_safety', 'self_harm', 'other'] as const;
 export const concernInput = z.object({ student_id: optId, category: z.enum(CONCERN_CATEGORIES), urgency: z.enum(['routine', 'urgent', 'immediate']).default('routine'), narrative: text(10_000), occurred_on: optDate });
 export const concernUpdate = z.object({ status: z.enum(['open', 'monitoring', 'referred', 'closed']).optional(), note: optText(10_000) }).refine((v) => v.status || v.note, { message: 'Add a note or change the status', path: ['note'] });
 

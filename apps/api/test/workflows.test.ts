@@ -101,7 +101,7 @@ describe('exams', () => {
     expect(await s.teacher.status('PUT', `/papers/${paper.id}/marks`, { marks: [{ student_id: s.s1.id, marks: 51 }] })).toBe(422);
     await s.teacher.put(`/papers/${paper.id}/marks`, { marks: [{ student_id: s.s1.id, marks: 41, remark: 'Strong' }] });
     expect(await s.parent.status('GET', `/exams/${e.id}/report/${s.s1.id}`)).toBe(409);
-    expect((await issue(s.owner, 'POST', `/exams/${e.id}/publish`, {}))[1]).toMatch(/1 marks are still missing/);
+    expect((await issue(s.owner, 'POST', `/exams/${e.id}/publish`, {}))[1]).toMatch(/1 mark is still missing/);
     await s.teacher.put(`/papers/${paper.id}/marks`, { marks: [{ student_id: s.s2.id, marks: null, is_absent: true }] });
     await s.teacher.put(`/exams/${e.id}/comment`, { student_id: s.s1.id, comment: 'A pleasure to teach' });
     await s.owner.post(`/exams/${e.id}/publish`, {});
@@ -113,7 +113,24 @@ describe('exams', () => {
     await s.owner.post(`/classes/${s.c1.id}/promote`, { to_class_id: s.c2.id, student_ids: [s.s1.id] });
     expect(await s.parent.get(`/exams/${e.id}/report/${s.s1.id}`)).toMatchObject({ mean: 82, position: 1, out_of: 2, student: { class_name: '7A' } });
     await s.owner.post(`/classes/${s.c2.id}/promote`, { to_class_id: s.c1.id, student_ids: [s.s1.id] });
+    // nor must a new grading scale
+    const bands = await s.owner.get('/grade-bands'), harsh = { bands: [{ label: 'PASS', min_percent: 90, points: 1, descriptor: null }, { label: 'FAIL', min_percent: 0, points: 0, descriptor: null }] };
+    await s.owner.put('/grade-bands', harsh);
+    expect(await s.parent.get(`/exams/${e.id}/report/${s.s1.id}`)).toMatchObject({ grade: { label: 'A' }, subjects: [{ grade: { label: 'A' } }] });
+    await s.owner.post(`/exams/${e.id}/reopen`, { reason: 'Use the new scale' });
+    await s.owner.post(`/exams/${e.id}/publish`, {});
+    expect((await s.parent.get(`/exams/${e.id}/report/${s.s1.id}`)).grade.label).toBe('FAIL');
+    await s.owner.put('/grade-bands', { bands: bands.map((b: any) => ({ label: b.label, min_percent: b.min_percent, points: b.points, descriptor: b.descriptor })) });
     expect((await s.owner.get(`/students/${s.s1.id}`)).history.length).toBe(3);
+  });
+});
+
+describe('moving students up', () => {
+  it('will not overfill a class', async () => {
+    const small = await s.owner.post('/classes', { name: 'Small', grade_level_id: s.c1.grade_level_id, academic_year_id: s.c1.academic_year_id, capacity: 1 });
+    expect((await issue(s.owner, 'POST', `/classes/${s.c1.id}/promote`, { to_class_id: small.id, student_ids: [s.s1.id, s.s2.id] }))[1]).toMatch(/holds 1/);
+    expect((await s.owner.get(`/students/${s.s1.id}`)).class_id).toBe(s.c1.id);
+    await s.owner.del(`/classes/${small.id}`);
   });
 });
 
@@ -176,8 +193,8 @@ describe('people and operations', () => {
   });
   it('counts leave against the allowance and stops self-approval', async () => {
     const types = await s.teacher.get('/leave-types'), type = types.find((t: any) => t.days_per_year === 5);
-    const monday = plus((8 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7 || 7), d = (n: number) => { const x = new Date(`${monday}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-    if (d(0).slice(0, 4) !== d(11).slice(0, 4)) return;  // the week crosses a year end
+    let monday = plus((8 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7 || 7); const d = (n: number) => { const x = new Date(`${monday}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+    if (d(0).slice(0, 4) !== d(11).slice(0, 4)) monday = d(14);  // an allowance belongs to one year, so keep clear of the year end
     const l = await s.teacher.post('/leave', { leave_type_id: type.id, starts_on: d(0), ends_on: d(6) }); expect(l.days).toBe(5);
     expect((await issue(s.teacher, 'POST', '/leave', { leave_type_id: type.id, starts_on: d(7), ends_on: d(7) }))[1]).toMatch(/you have 0/);
     expect(await s.teacher.status('POST', `/leave/${l.id}/decide`, { decision: 'approved' })).toBe(403);
