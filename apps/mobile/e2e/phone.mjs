@@ -3,6 +3,7 @@
 //   npm run test:phone -w @elimuvex/mobile
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
 import { join } from 'node:path';
 import { _android } from 'playwright-core';
 
@@ -17,11 +18,18 @@ const words = () => nodes().map((n) => n.text).filter(Boolean);
 const front = () => /(?:topResumedActivity|mResumedActivity)[^\n]*? ([\w.]+\/[\w.$]+)/.exec(sh('dumpsys activity activities'))?.[1] ?? '';
 const press = async (re) => { const n = await until(`a button like ${re}`, () => nodes().find((x) => re.test(x.text) && x.box)); const [a, b, c, d] = n.box; sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`); };
 const shot = (name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); writeFileSync(join(SHOTS, `${name}.png`), execFileSync(process.env.ADB ?? 'adb', ['exec-out', 'screencap -p'], { maxBuffer: 1 << 26 })); };
-const cable = (on) => adb('reverse', ...(on ? ['tcp:4000', 'tcp:4000'] : ['--remove', 'tcp:4000']));
+// The phone reaches the server through this relay. Removing adb's own link would leave open connections working, which is not what losing the network is like.
+let online = true; const joined = new Set();
+const relay = createServer((a) => { if (!online) return a.destroy(); const b = connect(4000, '127.0.0.1'); for (const [x, y] of [[a, b], [b, a]]) { joined.add(x); x.on('error', () => {}).on('close', () => { joined.delete(x); y.destroy(); }).pipe(y); } });
+await new Promise((ok) => relay.listen(0, '127.0.0.1', ok)); const cable = (on) => { online = on; if (!on) for (const x of joined) x.destroy(); };
 
 const [device] = await _android.devices({ omitDriverInstall: true }); must(device, 'No phone is connected.'); device.setDefaultTimeout(20_000);
 let page, token = '';
 async function open() {
+  cable(true); await start();
+}
+async function restart() { sh(`am force-stop ${APP}`); await wait(1500); await open(); }
+async function start() {
   sh(`am start -W -n ${APP}/com.elimuvex.app.MainActivity`);
   page = await (await device.webView({ pkg: APP })).page(); page.setDefaultTimeout(12_000);
   page.on('request', (r) => { token = /^Bearer (.+)$/.exec(r.headers().authorization ?? '')?.[1] ?? token; });
@@ -38,7 +46,9 @@ let passed = 0; const failed = [];
 async function step(name, run) { const t = Date.now(); try { await run(); passed++; console.log(`  ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { failed.push(name); console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n').slice(0, 12).join('\n        ')}\n        at ${page?.url?.()}`); shot(`FAIL-${failed.length}`); } }
 
 console.log(`Android ${sh('getprop ro.build.version.release').trim()}, ${sh('dumpsys package com.google.android.webview').match(/versionName=([\d.]+)/)?.[1] ?? 'unknown'} web view`);
-sh(`pm clear ${APP}`); adb('logcat', '-c'); cable(true); sh('settings put secure show_ime_with_hard_keyboard 1');
+sh(`pm clear ${APP}`); adb('logcat', '-c'); adb('reverse', 'tcp:4000', `tcp:${relay.address().port}`); sh('settings put secure show_ime_with_hard_keyboard 1');
+// A slow virtual phone starts with Android complaining about its own programs, on top of everything.
+for (let i = 0; i < 5 && words().some((t) => /responding/.test(t)); i++) { await press(/^Wait$/); await wait(3000); }
 
 await step('the app opens at the sign-in page', async () => { await open(); await page.getByRole('button', { name: 'Sign in' }).waitFor(); must(await page.evaluate(() => window.Capacitor?.getPlatform() === 'android'), 'not running inside the Android app'); await wait(800); shot('1-sign-in'); });
 await step('the keyboard does not cover the password box', async () => {
@@ -53,13 +63,13 @@ await step('a register taken with no connection reaches the server later', async
   cable(true); await page.reload(); await until('the change to be sent', async () => !(await page.getByText(/waiting to be sent/).count())); const { schools, get } = await web('daniel@baobab.example'), id = schools.find((s) => s.slug === 'baobab-ridge').id, cls = page.url().match(/attendance\/([0-9a-f-]{36})/)[1], day = (await get(id, '')).today;
   const there = (await get(id, `/attendance/register?class_id=${cls}&on_date=${day}&session=day`)).students.find((s) => name.includes(s.first_name) && name.includes(s.last_name)); must(there?.status === next.toLowerCase(), `the server has ${there?.status} for ${name}`);
 });
-await step('closing and reopening keeps the person signed in', async () => { sh(`am force-stop ${APP}`); await wait(800); await open(); await page.waitForURL(/\/s\/|\/schools/); await wait(800); });
+await step('closing and reopening keeps the person signed in', async () => { await restart(); await page.waitForURL(/\/s\/|\/schools/); await wait(800); });
 await step('the sign-in token is not readable in the app’s files', async () => { must(token.length > 20, 'no token was seen'); const found = sh(`run-as ${APP} grep -rlF ${token} . 2>/dev/null; true`).trim(); must(!found, `found in ${found}`); must(sh(`run-as ${APP} ls shared_prefs`).length > 0, 'nothing was stored'); });
 await step('the back button goes back, then leaves the app without closing it', async () => {
   await page.goto('https://localhost/s/baobab-ridge'); await click('Courses', 'link'); await page.waitForURL(/courses/); sh('input keyevent 4'); await page.waitForURL(/baobab-ridge\/?$/); must(front().startsWith(APP), 'the app closed too early');
   for (let i = 0; i < 12 && front().startsWith(APP); i++) { sh('input keyevent 4'); await wait(500); } must(!front().startsWith(APP), 'the app cannot be left'); must(sh(`pidof ${APP}; true`).trim(), 'the app was closed'); await open();
 });
-await step('signing out removes the token from the phone', async () => { await page.goto('https://localhost/account'); await click('Sign out'); await page.waitForURL(/login/); sh(`am force-stop ${APP}`); await open(); await page.getByRole('button', { name: 'Sign in' }).waitFor(); });
+await step('signing out removes the token from the phone', async () => { await page.goto('https://localhost/account'); await click('Sign out'); await page.waitForURL(/login/); await restart(); await page.getByRole('button', { name: 'Sign in' }).waitFor(); });
 await step('the scanner asks Android for the camera and shows a live picture', async () => {
   await signIn('grace@baobab.example'); await page.goto('https://localhost/s/baobab-ridge/vision/scan'); await click('Start camera'); await press(/while using the app/i);
   await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.paused && v.currentTime > 0; }); await wait(700); shot('5-camera');
@@ -67,8 +77,8 @@ await step('the scanner asks Android for the camera and shows a live picture', a
 await step('a file goes to Android’s share sheet', async () => { await page.goto('https://localhost/s/baobab-ridge/settings'); await click(/Download|Export/); await until('the share sheet', () => /chooser|resolver|intentresolver/i.test(front())); await wait(900); shot('6-share'); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
 await step('choosing a file opens Android’s file picker', async () => { await page.getByLabel('Upload logo').locator('xpath=following-sibling::button').click(); await until('the file picker', () => /documentsui|photopicker|media/i.test(front())); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
 await step('printing opens the page in the phone’s browser', async () => { await page.goto('https://localhost/s/baobab-ridge/vision/cards'); const issue = page.getByRole('button', { name: /^Issue \d+ card/ }), print = page.getByRole('button', { name: 'Open in browser to print' }); await issue.or(print).first().waitFor(); if (await issue.count()) await issue.click(); await print.click(); await until('the browser', () => !front().startsWith(APP) && front()); must(/chrome|browser/i.test(front()), `opened ${front()}`); await open(); });
-await step('with no server the app says so instead of showing a blank page', async () => { sh(`pm clear ${APP}`); cable(false); await open(); await page.getByLabel(/email or username/i).fill('someone@example.org'); await page.getByLabel(/^password/i).fill('x'); await click('Sign in'); await sees(/could not be reached at http/); await wait(300); shot('7-no-server'); cable(true); });
+await step('with no server the app says so instead of showing a blank page', async () => { sh(`pm clear ${APP}`); await wait(1500); cable(false); await start(); await page.getByLabel(/email or username/i).fill('someone@example.org'); await page.getByLabel(/^password/i).fill('x'); await click('Sign in'); await sees(/could not be reached at http/); await wait(300); shot('7-no-server'); cable(true); });
 
 await step('the app never crashed or froze', async () => { const bad = adb('logcat', '-d', '-b', 'all').split('\n').filter((l) => /FATAL EXCEPTION|ANR in com\.elimuvex|Process: com\.elimuvex|Fatal signal.*elimuvex/.test(l)); must(!bad.length, bad.slice(0, 12).join('\n')); });
 
-console.log(`\n${passed} passed, ${failed.length} failed`); await device.close(); process.exit(failed.length ? 1 : 0);
+console.log(`\n${passed} passed, ${failed.length} failed`); adb('reverse', 'tcp:4000', 'tcp:4000'); await device.close(); process.exit(failed.length ? 1 : 0);
