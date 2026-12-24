@@ -38,6 +38,7 @@ While changing code, run `npm run dev:api` and `npm run dev:web` in two terminal
 | --- | --- |
 | `npm run typecheck` | Types across every package |
 | `npm test` | API tests against a real database, including attempts to cross between schools; web unit tests |
+| `npm run test:phone -w @elimuvex/mobile` | The installed Android app on a connected phone or emulator. See [ANDROID.md](docs/ANDROID.md) |
 | `npm run test:e2e` | The main journeys in a real browser, starting from an empty database |
 | `cd apps/web && npx tsx e2e/crawl.ts` | Opens every page as eight kinds of user and reports errors, overflow and accessibility failures. Needs the demo data and a running server |
 
@@ -57,4 +58,5 @@ While changing code, run `npm run dev:api` and `npm run dev:web` in two terminal
 - [Deployment](docs/DEPLOYMENT.md): one server with Docker, or your own database and host
 - [Backups](docs/BACKUPS.md): making, checking and restoring them
 - [Security](docs/SECURITY.md): how schools are kept apart, what is encrypted, what is left to you
-- [Phone and desktop apps](docs/APPS.md): building and signing them
+- [Android app](docs/ANDROID.md): building it on Windows with Android Studio, testing on a phone, releasing it
+- [iPhone and desktop apps](docs/APPS.md): building and signing them

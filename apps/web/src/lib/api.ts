@@ -20,17 +20,22 @@ let onSignedOut: () => void = () => {};
 export const setApiUser = (id: string, signedOut: () => void) => { user = id; onSignedOut = signedOut; if (id) void refreshQueue().then(flush); else set({ queue: [] }); };
 const refreshQueue = async () => set({ queue: user ? await queued(user).catch(() => []) : [] });
 
+/** A weak signal often stalls a connection without closing it. Giving up is what lets the saved copy appear, and lets work go into the queue. */
+const PATIENCE = { read: 20_000, queueable: 20_000, write: 60_000 };
 async function send(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<any> {
-  const form = body instanceof FormData;
+  const form = body instanceof FormData, lost = () => { set({ online: false }); return new Offline(method === 'GET'); };
+  // Uploads may take as long as they need.
+  const signal = form ? undefined : AbortSignal.timeout(method === 'GET' ? PATIENCE.read : headers['idempotency-key'] ? PATIENCE.queueable : PATIENCE.write);
   let r: Response;
   try {
-    r = await fetch(API_BASE + url, { method, credentials: API_BASE ? 'omit' : 'same-origin', headers: { 'x-evx': '1', ...authHeaders(), ...(body !== undefined && !form ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
-  } catch { set({ online: false }); throw new Offline(method === 'GET'); }
+    r = await fetch(API_BASE + url, { method, signal, credentials: API_BASE ? 'omit' : 'same-origin', headers: { 'x-evx': '1', ...authHeaders(), ...(body !== undefined && !form ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
+  } catch { throw lost(); }
   // A proxy answering for a server that is down is the same as being offline.
-  if ([502, 503, 504].includes(r.status) && !r.headers.get('content-type')?.includes('json')) { set({ online: false }); throw new Offline(method === 'GET'); }
+  if ([502, 503, 504].includes(r.status) && !r.headers.get('content-type')?.includes('json')) throw lost();
+  // A reply that is not JSON is odd but complete. Anything else means it was cut off on the way.
+  const data = r.status === 204 ? null : await r.json().catch((e) => { if (e instanceof SyntaxError && !signal?.aborted) return null; throw lost(); });
   if (!status.online) { set({ online: true }); void flush(); }
   if (r.status === 204) return null;
-  const data = await r.json().catch(() => null);
   if (!r.ok) {
     const e = data?.error ?? {};
     if (e.code === 'signed_out' && user) onSignedOut();

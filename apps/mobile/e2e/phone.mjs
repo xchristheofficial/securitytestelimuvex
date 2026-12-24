@@ -20,12 +20,12 @@ const front = () => /(?:topResumedActivity|mResumedActivity)[^\n]*? ([\w.]+\/[\w
 const press = async (re) => { const n = await until(`a button like ${re}`, () => nodes().find((x) => re.test(x.text) && x.box)); const [a, b, c, d] = n.box; sh(`input tap ${(a + c) >> 1} ${(b + d) >> 1}`); };
 const shot = (name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); writeFileSync(join(SHOTS, `${name}.png`), execFileSync(process.env.ADB ?? 'adb', ['exec-out', 'screencap -p'], { maxBuffer: 1 << 26 })); };
 // The phone reaches the server through this relay. Removing adb's own link would leave open connections working, which is not what losing the network is like.
-let online = true; const joined = new Set();
-const relay = createServer((a) => { if (!online) return a.destroy(); const b = connect(4000, '127.0.0.1'); for (const [x, y] of [[a, b], [b, a]]) { joined.add(x); x.on('error', () => {}).on('close', () => { joined.delete(x); y.destroy(); }).pipe(y); } });
+let online = true; const joined = new Set(), asked = new Map();
+const relay = createServer((a) => { if (!online) return a.destroy(); const b = connect(4000, '127.0.0.1'); a.on('data', (d) => { const q = /^[A-Z]+ \/\S* HTTP/.exec(d.toString('latin1', 0, 300)); if (q) asked.set(a, q[0]); }).on('close', () => asked.delete(a)); b.on('data', () => asked.delete(a)); for (const [x, y] of [[a, b], [b, a]]) { joined.add(x); x.on('error', () => {}).on('close', () => { joined.delete(x); y.destroy(); }).pipe(y); } });
 await new Promise((ok) => relay.listen(0, '127.0.0.1', ok)); const cable = (on) => { online = on; if (!on) for (const x of joined) x.destroy(); };
 
 const [device] = await _android.devices({ omitDriverInstall: true }); must(device, 'No phone is connected.'); device.setDefaultTimeout(20_000);
-let page, token = '';
+let page, token = ''; const waiting = new Set();
 async function open() {
   cable(true); await start();
 }
@@ -34,7 +34,8 @@ async function start() {
   sh(`am start -W -n ${APP}/com.elimuvex.app.MainActivity`);
   // By process number, because the screen of the copy that was just closed can still be listed for a moment.
   const pid = Number(sh(`pidof ${APP}`)), view = await until('the app’s screen', () => device.webViews().find((v) => v.pid() === pid), 60_000); page = await view.page(); page.setDefaultTimeout(12_000);
-  page.on('request', (r) => { token = /^Bearer (.+)$/.exec(r.headers().authorization ?? '')?.[1] ?? token; });
+  waiting.clear(); page.on('requestfinished', (r) => waiting.delete(r)); page.on('requestfailed', (r) => waiting.delete(r));
+  page.on('request', (r) => { waiting.add(r); token = /^Bearer (.+)$/.exec(r.headers().authorization ?? '')?.[1] ?? token; });
 }
 const click = (name, role = 'button') => page.getByRole(role, { name }).first().click(), sees = (t) => page.getByText(t).first().waitFor();
 async function signIn(who) { await page.getByLabel(/email or username/i).fill(who); await page.getByLabel(/^password/i).fill(PASSWORD); await click('Sign in'); await page.waitForURL(/\/s\/|\/schools/); }
@@ -45,7 +46,7 @@ async function web(who) {
 }
 
 let passed = 0; const failed = [];
-async function step(name, run) { const t = Date.now(); try { await run(); passed++; console.log(`  ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { failed.push(name); console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n').slice(0, 12).join('\n        ')}\n        at ${page?.url?.()}`); shot(`FAIL-${failed.length}`); } }
+async function step(name, run) { const t = Date.now(); try { await run(); passed++; console.log(`  ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { failed.push(name); console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n').slice(0, 12).join('\n        ')}\n        at ${page?.url?.()}\n        app is waiting for: ${[...waiting].map((r) => r.url()).join(', ') || 'nothing'}\n        server is answering: ${[...asked.values()].join(', ') || 'nothing'}`); shot(`FAIL-${failed.length}`); } }
 
 console.log(`Android ${sh('getprop ro.build.version.release').trim()}, ${sh('dumpsys package com.google.android.webview').match(/versionName=([\d.]+)/)?.[1] ?? 'unknown'} web view`);
 sh(`pm clear ${APP}`); adb('logcat', '-c'); adb('reverse', 'tcp:4000', `tcp:${relay.address().port}`); sh('settings put secure show_ime_with_hard_keyboard 1');

@@ -12,9 +12,9 @@ ELIMUVEX for Android is a real Android app made with [Capacitor 8](https://capac
 | Android SDK 36 | In Android Studio: **More Actions > SDK Manager** (or **Settings > Languages & Frameworks > Android SDK**). Tick **Android 16 (API 36)**. Under **SDK Tools**, tick **Android SDK Build-Tools**, **Android SDK Platform-Tools** and **Google USB Driver** |
 | Node.js | The LTS version from [nodejs.org](https://nodejs.org) (22 or later) |
 | Git | From [git-scm.com](https://git-scm.com/download/win) |
-| Disk space | About 10 GB for the SDK, Gradle and the project |
+| Disk space | Keep at least 10 GB free |
 
-You do not need to install Java, Gradle or PostgreSQL. Android Studio has Java. The first build downloads Gradle 9.1 and a second Java, version 21, which one plugin needs.
+You do not need to install Java, Gradle or PostgreSQL. Android Studio includes Java. The first build downloads Gradle 9.1 and a second Java, version 21, which one plugin needs.
 
 Use **Command Prompt**, not PowerShell, which blocks `npm` on many computers.
 
@@ -95,7 +95,7 @@ set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
 gradlew.bat assembleDebug
 ```
 
-The file is `apps\mobile\android\app\build\outputs\apk\debug\app-debug.apk`.
+If Android Studio is installed somewhere else, change that path. The file is `apps\mobile\android\app\build\outputs\apk\debug\app-debug.apk`.
 
 For a test app that works anywhere, run `npm run android:server` with your address first (see below).
 
