@@ -33,12 +33,18 @@ async function restart() { sh(`am force-stop ${APP}`); await wait(1500); await o
 async function start() {
   sh(`am start -W -n ${APP}/com.elimuvex.app.MainActivity`);
   // By process number, because the screen of the copy that was just closed can still be listed for a moment.
-  const pid = Number(sh(`pidof ${APP}`)), view = await until('the app’s screen', () => device.webViews().find((v) => v.pid() === pid), 60_000); page = await view.page(); page.setDefaultTimeout(12_000);
+  const pid = Number(sh(`pidof ${APP}`)), view = await until('the app’s screen', () => device.webViews().find((v) => v.pid() === pid), 60_000); page = await view.page(); page.setDefaultTimeout(40_000);
   waiting.clear(); page.on('requestfinished', (r) => waiting.delete(r)); page.on('requestfailed', (r) => waiting.delete(r));
   page.on('request', (r) => { waiting.add(r); token = /^Bearer (.+)$/.exec(r.headers().authorization ?? '')?.[1] ?? token; });
 }
 const click = (name, role = 'button') => page.getByRole(role, { name }).first().click(), sees = (t) => page.getByText(t).first().waitFor();
 async function signIn(who) { await page.getByLabel(/email or username/i).fill(who); await page.getByLabel(/^password/i).fill(PASSWORD); await click('Sign in'); await page.waitForURL(/\/s\/|\/schools/); }
+/** Opens a page and waits for some text in it. Asks from outside, because a slow virtual phone can go a long time without drawing, and waiting inside the page needs drawing. */
+async function visit(path, text) {
+  const t = Date.now(); await page.goto(`https://localhost${path}`);
+  await until(`"${text}" on ${path}`, () => page.evaluate((x) => document.body.innerText.includes(x), text).catch(() => false), 60_000); const inPage = Date.now() - t;
+  const drawn = await Promise.race([page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(1)))), wait(60_000)]); console.log(`        ${path}: content after ${inPage} ms, ${drawn ? `drawn after ${Date.now() - t} ms` : 'not drawn in 60 s'}, load ${sh('cat /proc/loadavg').split(' ')[0]}`);
+}
 /** The same account seen from outside the app, as the web app would. */
 async function web(who) {
   const head = { 'content-type': 'application/json', 'x-evx': '1', 'x-evx-client': 'native' }, r = await fetch(`${SERVER}/api/v1/auth/login`, { method: 'POST', headers: head, body: JSON.stringify({ identifier: who, login: who, email: who, password: PASSWORD }) }), { token: t, schools } = await r.json();
@@ -76,14 +82,12 @@ await step('the back button goes back, then leaves the app without closing it', 
 });
 await step('signing out removes the token from the phone', async () => { await page.goto('https://localhost/account'); await click('Sign out'); await page.waitForURL(/login/); await restart(); await page.getByRole('button', { name: 'Sign in' }).waitFor(); });
 await step('the scanner asks Android for the camera and shows a live picture', async () => {
-  await signIn('grace@baobab.example'); await page.goto('https://localhost/s/baobab-ridge/vision/scan'); await click('Start camera'); await press(/while using the app/i);
+  await signIn('grace@baobab.example'); await visit('/s/baobab-ridge/vision/scan', 'Start camera'); await click('Start camera'); await press(/while using the app/i);
   await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.paused && v.currentTime > 0; }); await wait(700); shot('5-camera');
 });
-await step('a file goes to Android’s share sheet', async () => { await page.goto('https://localhost/s/baobab-ridge/settings'); await click(/Download|Export/); await until('the share sheet', () => /chooser|resolver|intentresolver/i.test(front())); await wait(900); shot('6-share'); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
+await step('a file goes to Android’s share sheet', async () => { await visit('/s/baobab-ridge/settings', 'Your data'); await click(/Download|Export/); await until('the share sheet', () => /chooser|resolver|intentresolver/i.test(front())); await wait(900); shot('6-share'); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
 await step('choosing a file opens Android’s file picker', async () => { await page.getByLabel('Upload logo').locator('xpath=following-sibling::button').click(); await until('the file picker', () => /documentsui|photopicker|media/i.test(front())); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
-// TEMPORARY: how long the old way of drawing codes takes here
-console.log('  canvas:', await Promise.race([page.evaluate(async () => { const out = []; for (let i = 0; i < 3; i++) { const t = performance.now(), c = document.createElement('canvas'); c.width = c.height = 260; const g = c.getContext('2d'), d = g.createImageData(260, 260); g.putImageData(d, 0, 0); c.toDataURL(); out.push(Math.round(performance.now() - t)); } return JSON.stringify({ out, seen: document.visibilityState }); }), wait(30_000).then(() => 'no answer in 30 s')]).catch((e) => e.message));
-await step('printing opens the page in the phone’s browser', async () => { await page.goto('https://localhost/s/baobab-ridge/vision/cards'); const issue = page.getByRole('button', { name: /^Issue \d+ card/ }), print = page.getByRole('button', { name: 'Open in browser to print' }); await issue.or(print).first().waitFor(); if (await issue.count()) await issue.click(); await print.click(); await until('the browser', () => !front().startsWith(APP) && front()); must(/chrome|browser/i.test(front()), `opened ${front()}`); await open(); });
+await step('printing opens the page in the phone’s browser', async () => { await visit('/s/baobab-ridge/vision/cards', 'If found'); void page.getByRole('button', { name: 'Open in browser to print' }).click().catch(() => {}); await until('the browser', () => !front().startsWith(APP) && front()); must(/chrome|browser/i.test(front()), `opened ${front()}`); must(/dat=http:\/\/127\.0\.0\.1:4000/.test(sh('dumpsys activity activities')), 'it was not given the page’s address'); await open(); });
 await step('with no server the app says so instead of showing a blank page', async () => { sh(`pm clear ${APP}`); await wait(1500); cable(false); await start(); await page.getByLabel(/email or username/i).fill('someone@example.org'); await page.getByLabel(/^password/i).fill('x'); await click('Sign in'); await sees(/could not be reached at http/); await wait(300); shot('7-no-server'); cable(true); });
 
 await step('the app never crashed or froze', async () => { const bad = adb('logcat', '-d', '-b', 'all').split('\n').filter((l) => /FATAL EXCEPTION|ANR in com\.elimuvex|Process: com\.elimuvex|Fatal signal.*elimuvex/.test(l)); must(!bad.length, bad.slice(0, 12).join('\n')); });
