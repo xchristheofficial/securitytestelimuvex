@@ -64,7 +64,7 @@ jobs:
   phone:
     name: Run on Android ${{ matrix.android }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 40
     strategy: { fail-fast: false, matrix: { include: [{ android: 16, api: 36 }] } }
     env: { LOG: /tmp/step.log, SHOTS: /tmp/phone }
     steps:
@@ -91,12 +91,15 @@ jobs:
       - name: Start Android
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME # otherwise the two tools below disagree about where phones are kept
           T=$ANDROID_HOME/cmdline-tools/latest/bin; I="system-images;android-${{ matrix.api }};google_apis;x86_64"
           (yes || true) | $T/sdkmanager --licenses > /dev/null; $T/sdkmanager "$I" emulator platform-tools 2>&1 | tail -3 | tee $LOG
           echo no | $T/avdmanager create avd -n phone -k "$I" -d pixel_6 2>&1 | tee $LOG
           ($ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated -memory 3072 > /tmp/emulator.log 2>&1 &)
           echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH; export PATH=$PATH:$ANDROID_HOME/platform-tools
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cp /tmp/emulator.log $LOG; exit 1; }
+          adb start-server > /dev/null 2>&1
+          for i in $(seq 150); do sleep 3; [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break; pgrep -f "avd phone" > /dev/null || break; done
+          [ "$(timeout 5 adb shell getprop sys.boot_completed)" = 1 ] || { cp /tmp/emulator.log $LOG; exit 1; }
           for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
       - name: Join the phone to this computer
         run: npm run android:phone 2>&1 | tee $LOG
@@ -118,7 +121,7 @@ jobs:
         run: |
           say() { tail -c 3500 | sed 's/%/%25/g; s/\r//g' | awk '{ printf "%s%%0A", $0 }'; }
           echo "::error title=Last output::$(say < $LOG)"
-          echo "::error title=Phone log::$(adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|Capacitor|chromium|elimuvex" | say)"
+          echo "::error title=Phone log::$(timeout 15 adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|Capacitor|chromium|elimuvex" | say)"
       - name: TEMPORARY screens
         if: always()
         run: |
