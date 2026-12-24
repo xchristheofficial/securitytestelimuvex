@@ -51,6 +51,8 @@ jobs:
           DB_AUTH_PASSWORD=$(word)
           EOF
           mkdir -p backups && sudo chown 1000:1000 backups
+      - name: Ports 80 and 443 before we start
+        run: echo "::notice title=Ports before::$(sudo ss -ltnp '( sport = :80 or sport = :443 )' | awk '{ printf "%s%%0A", $0 }')"
       - name: Build the image
         run: docker compose --progress plain build 2>&1 | tee /tmp/step.log
       - name: Start the whole stack
@@ -66,4 +68,5 @@ jobs:
         run: |
           say() { tail -c 3500 | sed 's/%/%25/g; s/\r//g' | awk '{ printf "%s%%0A", $0 }'; }
           echo "::error title=Last output::$(say < /tmp/step.log)"
+          echo "::error title=Who holds ports 80 and 443::$(sudo ss -ltnp '( sport = :80 or sport = :443 )' 2>&1 | say)"
           for s in migrate app db proxy; do echo "::error title=$s::$(docker compose logs --no-log-prefix --tail 30 $s 2>&1 | say)"; done
