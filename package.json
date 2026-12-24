@@ -20,6 +20,10 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "openapi": "npm run openapi -w @elimuvex/api",
     "test": "npm run test -w @elimuvex/web && npm run test -w @elimuvex/api",
+    "android:local": "npm run local -w @elimuvex/mobile",
+    "android:server": "npm run server -w @elimuvex/mobile --",
+    "android:phone": "npm run phone -w @elimuvex/mobile",
+    "android:open": "npm run open:android -w @elimuvex/mobile",
     "test:e2e": "npm run test:e2e -w @elimuvex/web"
   }
 }

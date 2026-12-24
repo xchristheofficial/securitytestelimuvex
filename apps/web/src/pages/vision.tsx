@@ -9,7 +9,7 @@ import { toast } from '../ui/feedback.tsx';
 import { FormModal } from '../ui/form.tsx';
 import { Badge, Button, Confirm, Empty, Link, Load, PageHead, Panel, Segmented, Select, Table, Tabs, useFilters } from '../ui/kit.tsx';
 import { classOptions } from './people.tsx';
-import { PRINT_LABEL, printPage } from '../lib/native.ts';
+import { CAMERA_SETTINGS, PRINT_LABEL, printPage } from '../lib/native.ts';
 
 export function Vision() {
   const { can, today } = useSchool(), on = useScanningOn(), manage = can('vision.manage'), { f, set } = useFilters({ tab: 'log', on: today }), log = useGet<Row[]>(f('tab') === 'log' ? `/vision/events?on_date=${f('on')}` : null, { every: 30_000 });
@@ -81,7 +81,7 @@ export function Scan() {
         video.current!.srcObject = stream; await video.current!.play(); tick();
       } catch (e) {
         const why = (e as Error).name;
-        if (live) setCam(why === 'NotAllowedError' ? 'Camera access is blocked. Allow it in your browser settings, or type the code below.' : why === 'NotFoundError' ? 'No camera was found. Use a USB scanner or type the code below.' : 'The camera could not start. It needs a secure (https) address. You can type the code below.');
+        if (live) setCam(why === 'NotAllowedError' ? `Camera access is blocked. Allow it in ${CAMERA_SETTINGS}, or type the code below.` : why === 'NotFoundError' ? 'No camera was found. Use a USB scanner or type the code below.' : 'The camera could not start. It needs a secure (https) address. You can type the code below.');
       }
     })();
     return () => { live = false; clearTimeout(timer); stream?.getTracks().forEach((t) => t.stop()); };

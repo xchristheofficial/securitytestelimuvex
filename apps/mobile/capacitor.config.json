@@ -7,7 +7,6 @@
   "zoomEnabled": true,
   "android": {
     "allowMixedContent": false,
-    "webContentsDebuggingEnabled": false,
     "minWebViewVersion": 111
   },
   "ios": {

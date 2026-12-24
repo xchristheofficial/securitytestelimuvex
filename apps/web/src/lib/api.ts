@@ -6,7 +6,7 @@ export type Row = Record<string, any>;
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly issues: { path: string; message: string }[] = []) { super(message); }
 }
-export class Offline extends Error { constructor() { super('You are offline, and this page was not saved on this device.'); } }
+export class Offline extends Error { constructor(reading = true) { super(reading ? 'You are offline, and this page was not saved on this device.' : `ELIMUVEX could not be reached${API_BASE ? ` at ${API_BASE}` : ''}. Check the connection and try again.`); } }
 
 // ---- connection and queue state shown in the interface -------------------------
 export interface Status { online: boolean; stale: number | null; queue: Queued[]; syncing: boolean }
@@ -25,9 +25,9 @@ async function send(method: string, url: string, body?: unknown, headers: Record
   let r: Response;
   try {
     r = await fetch(API_BASE + url, { method, credentials: API_BASE ? 'omit' : 'same-origin', headers: { 'x-evx': '1', ...authHeaders(), ...(body !== undefined && !form ? { 'content-type': 'application/json' } : {}), ...headers }, body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
-  } catch { set({ online: false }); throw new Offline(); }
+  } catch { set({ online: false }); throw new Offline(method === 'GET'); }
   // A proxy answering for a server that is down is the same as being offline.
-  if ([502, 503, 504].includes(r.status) && !r.headers.get('content-type')?.includes('json')) { set({ online: false }); throw new Offline(); }
+  if ([502, 503, 504].includes(r.status) && !r.headers.get('content-type')?.includes('json')) { set({ online: false }); throw new Offline(method === 'GET'); }
   if (!status.online) { set({ online: true }); void flush(); }
   if (r.status === 204) return null;
   const data = await r.json().catch(() => null);

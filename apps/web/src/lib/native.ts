@@ -70,3 +70,4 @@ export function printPage(): void {
   else print();
 }
 export const PRINT_LABEL = isMobile ? 'Open in browser to print' : 'Print';
+export const CAMERA_SETTINGS = isMobile ? 'your phone’s settings, under Apps, ELIMUVEX, Permissions' : 'your browser settings';

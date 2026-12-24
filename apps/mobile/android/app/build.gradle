@@ -1,31 +1,54 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
+
+// Your signing key for release builds. The file is git-ignored; docs/ANDROID.md shows what goes in it.
+def keyFile = rootProject.file('keystore.properties')
+def key = new Properties()
+if (keyFile.exists()) keyFile.withReader('UTF-8') { key.load(it) }
 
 android {
     namespace = "com.elimuvex.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        // Can never change once the app is in Google Play.
         applicationId "com.elimuvex.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        // Raise both for every release. Google Play refuses a versionCode it has already seen.
         versionCode 1
         versionName "0.1.0"
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            // Files left out of the app: the usual clutter, and nothing starting with a dot.
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile rootProject.file(key.getProperty('storeFile'))
+                storePassword key.getProperty('storePassword')
+                keyAlias key.getProperty('keyAlias')
+                keyPassword key.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            // Its own identity, so the test app and the released app can be on one phone together.
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-test"
+        }
         release {
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keyFile.exists()) signingConfig signingConfigs.release
         }
     }
 }
 
 repositories {
-    flatDir{
+    flatDir {
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
@@ -36,19 +59,38 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
-    testImplementation "junit:junit:$junitVersion"
-    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
-    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
+// ---- Which ELIMUVEX server this build talks to. The preparation step (npm run android:local or android:server) writes it.
+def serverFile = file('src/main/assets/public/server.json')
+def server = serverFile.exists() ? new JsonSlurper().parse(serverFile, 'UTF-8').server : ''
+
+// A released app that looks for its server on the phone itself would be useless, and it could not be corrected without another release.
+def checkServer = tasks.register('checkReleaseServer') {
+    doLast {
+        if (!server.startsWith('https://')) throw new GradleException("\n\nThis build talks to ${server ?: 'no server'}, which is only for testing with this computer. Before a release build, run this in the main elimuvex folder with your own address:\n\n    npm run android:server https://school.example.org\n")
+        println "Release build for ${server}"
     }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn checkServer }
+
+// When testing with this computer, Run in Android Studio also joins the phone's port to this computer's, through the USB cable.
+def adb = androidComponents.sdkComponents.adb
+def connect = tasks.register('connectPhone') {
+    doLast {
+        def port = (server =~ /^http:\/\/127\.0\.0\.1:(\d+)$/)
+        if (!port) return
+        try {
+            def tool = adb.get().asFile.path
+            [tool, 'devices'].execute().text.readLines().findAll { it.endsWith('\tdevice') }.each { line ->
+                def phone = line.split('\t')[0], to = "tcp:${port[0][1]}".toString()
+                [tool, '-s', phone, 'reverse', to, to].execute().waitFor()
+                println "Phone ${phone} can reach ELIMUVEX on this computer (${server})"
+            }
+        } catch (Exception e) { println "Could not reach the phone: ${e.message}. Run: npm run android:phone" }
+    }
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { finalizedBy connect }

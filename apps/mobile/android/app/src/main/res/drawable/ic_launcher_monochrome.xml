@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark in one colour, for phones that tint icons to match the wallpaper (Android 13 and later). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="1.89" android:scaleY="1.89" android:translateX="22.44" android:translateY="23.76">
+        <path android:pathData="M24.5 7.6H8.2l4.9 8.4-4.9 8.4h16.3M13.1 16h9" android:strokeColor="#FFFFFF" android:strokeWidth="3.4" />
+        <path android:pathData="M23.2 16a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" android:fillColor="#FFFFFF" />
+    </group>
+</vector>
