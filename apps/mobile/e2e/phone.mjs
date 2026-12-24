@@ -38,12 +38,12 @@ let passed = 0; const failed = [];
 async function step(name, run) { const t = Date.now(); try { await run(); passed++; console.log(`  ok    ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`); } catch (e) { failed.push(name); console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n').slice(0, 12).join('\n        ')}\n        at ${page?.url?.()}`); shot(`FAIL-${failed.length}`); } }
 
 console.log(`Android ${sh('getprop ro.build.version.release').trim()}, ${sh('dumpsys package com.google.android.webview').match(/versionName=([\d.]+)/)?.[1] ?? 'unknown'} web view`);
-sh(`pm clear ${APP}`); cable(true);
+sh(`pm clear ${APP}`); adb('logcat', '-c'); cable(true); sh('settings put secure show_ime_with_hard_keyboard 1');
 
 await step('the app opens at the sign-in page', async () => { await open(); await page.getByRole('button', { name: 'Sign in' }).waitFor(); must(await page.evaluate(() => window.Capacitor?.getPlatform() === 'android'), 'not running inside the Android app'); await wait(800); shot('1-sign-in'); });
 await step('the keyboard does not cover the password box', async () => {
   await page.getByLabel(/^password/i).scrollIntoViewIfNeeded(); await press(/^Password/); await until('the keyboard', () => /mInputShown=true/.test(sh('dumpsys input_method'))); await wait(900); shot('2-keyboard');
-  const seen = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(), v = window.visualViewport; return { type: document.activeElement.type, bottom: b.bottom, limit: v.offsetTop + v.height }; }); must(seen.type === 'password' && seen.bottom <= seen.limit, `covered: ${JSON.stringify(seen)}`); sh('input keyevent 111');
+  const seen = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(), v = window.visualViewport; return { type: document.activeElement.type, bottom: b.bottom, limit: v.offsetTop + v.height }; }); must(seen.type === 'password' && seen.bottom <= seen.limit, `covered: ${JSON.stringify(seen)}`); sh('input keyevent 4'); await wait(600); must(front().startsWith(APP), 'closing the keyboard left the app');
 });
 await step('a web account signs in and finds the same schools', async () => { await signIn('daniel@baobab.example'); const { schools } = await web('daniel@baobab.example'); must(schools.length === 2, 'expected two schools'); if (/\/s\//.test(page.url())) await click(/Change school/); for (const s of schools) await sees(s.name); await wait(500); shot('3-schools'); });
 await step('a register taken with no connection reaches the server later', async () => {
@@ -65,8 +65,10 @@ await step('the scanner asks Android for the camera and shows a live picture', a
   await page.waitForFunction(() => { const v = document.querySelector('video'); return v && v.videoWidth > 0 && !v.paused && v.currentTime > 0; }); await wait(700); shot('5-camera');
 });
 await step('a file goes to Android’s share sheet', async () => { await page.goto('https://localhost/s/baobab-ridge/settings'); await click(/Download|Export/); await until('the share sheet', () => /chooser|resolver|intentresolver/i.test(front())); await wait(900); shot('6-share'); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
-await step('choosing a file opens Android’s file picker', async () => { await click(/logo/i); await until('the file picker', () => /documentsui|photopicker|media/i.test(front())); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
-await step('printing opens the page in the phone’s browser', async () => { await page.goto('https://localhost/s/baobab-ridge/vision/cards'); await click('Open in browser to print'); await until('the browser', () => !front().startsWith(APP) && front()); must(/chrome|browser/i.test(front()), `opened ${front()}`); await open(); });
+await step('choosing a file opens Android’s file picker', async () => { await page.getByLabel('Upload logo').locator('xpath=following-sibling::button').click(); await until('the file picker', () => /documentsui|photopicker|media/i.test(front())); sh('input keyevent 4'); await until('the app again', () => front().startsWith(APP)); });
+await step('printing opens the page in the phone’s browser', async () => { await page.goto('https://localhost/s/baobab-ridge/vision/cards'); const issue = page.getByRole('button', { name: /^Issue \d+ card/ }), print = page.getByRole('button', { name: 'Open in browser to print' }); await issue.or(print).first().waitFor(); if (await issue.count()) await issue.click(); await print.click(); await until('the browser', () => !front().startsWith(APP) && front()); must(/chrome|browser/i.test(front()), `opened ${front()}`); await open(); });
 await step('with no server the app says so instead of showing a blank page', async () => { sh(`pm clear ${APP}`); cable(false); await open(); await page.getByLabel(/email or username/i).fill('someone@example.org'); await page.getByLabel(/^password/i).fill('x'); await click('Sign in'); await sees(/could not be reached at http/); await wait(300); shot('7-no-server'); cable(true); });
+
+await step('the app never crashed or froze', async () => { const bad = adb('logcat', '-d', '-b', 'all').split('\n').filter((l) => /FATAL EXCEPTION|ANR in com\.elimuvex|Process: com\.elimuvex|Fatal signal.*elimuvex/.test(l)); must(!bad.length, bad.slice(0, 12).join('\n')); });
 
 console.log(`\n${passed} passed, ${failed.length} failed`); await device.close(); process.exit(failed.length ? 1 : 0);
