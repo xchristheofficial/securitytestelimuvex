@@ -105,7 +105,7 @@ jobs:
           # This machine is slow, and Android covers the screen with "isn't responding" about its own programs. Problems in ELIMUVEX itself are still caught, from the log.
           adb shell settings put global hide_error_dialogs 1
           for p in com.google.android.googlequicksearchbox com.google.android.youtube com.google.android.apps.photos com.google.android.apps.maps com.google.android.apps.messaging; do adb shell pm disable-user --user 0 $p > /dev/null 2>&1 || true; done
-          for i in $(seq 30); do sleep 8; L=$(timeout 8 adb shell cut -d. -f1 /proc/loadavg | tr -d '\r'); echo "load $L"; [ "${L:-99}" -lt 3 ] && break; done
+          for i in $(seq 18); do sleep 10; L=$(timeout 8 adb shell cat /proc/loadavg || true); echo "load $L" | tee -a $LOG; case "$L" in [0-3].*) break;; esac; done
       - name: Join the phone to this computer
         run: npm run android:phone 2>&1 | tee $LOG
       - name: Use the installed app
@@ -145,5 +145,5 @@ jobs:
       - name: TEMPORARY test output
         if: always()
         run: |
-          touch /tmp/test.log; ls /tmp/phone || true
+          mkdir -p /tmp/phone; cat $LOG >> /tmp/test.log
           node -e "const t=(require('fs').readdirSync('/tmp/phone').join(' ')+'\n'+require('fs').readFileSync('/tmp/test.log','utf8')).replace(/%/g,'%25').replace(/\r/g,'').replace(/\n/g,'%0A');for(let i=0;i*3900<t.length&&i<9;i++)console.log('::notice title=out '+i+'::'+t.slice(i*3900,(i+1)*3900))"
