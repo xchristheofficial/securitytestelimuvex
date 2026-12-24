@@ -65,7 +65,7 @@ jobs:
     name: Run on Android ${{ matrix.android }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { include: [{ android: 16, api: 36 }] } }
+    strategy: { fail-fast: false, matrix: { include: [{ android: 16, api: 36 }, { android: 7, api: 24 }] } }
     env: { LOG: /tmp/step.log, SHOTS: /tmp/phone }
     steps:
       - uses: actions/checkout@v7
@@ -108,11 +108,20 @@ jobs:
           for i in $(seq 18); do sleep 10; L=$(timeout 8 adb shell cat /proc/loadavg || true); echo "load $L" | tee -a $LOG; case "$L" in [0-3].*) break;; esac; done
       - name: Join the phone to this computer
         run: npm run android:phone 2>&1 | tee $LOG
+      - name: An old phone says what to update
+        if: matrix.api == 24
+        run: |
+          adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee $LOG
+          adb shell am start -W -n com.elimuvex.app.debug/com.elimuvex.app.MainActivity | tee $LOG
+          for i in $(seq 20); do sleep 3; adb shell "uiautomator dump /sdcard/ui.xml > /dev/null; cat /sdcard/ui.xml" > /tmp/ui.xml || true; grep -qi "Android System WebView" /tmp/ui.xml && break; done
+          mkdir -p $SHOTS; adb exec-out screencap -p > $SHOTS/9-old-phone.png; grep -qi "Android System WebView" /tmp/ui.xml || { cp /tmp/ui.xml $LOG; exit 1; }
       - name: Use the installed app
+        if: matrix.api == 36
         run: |
           adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee $LOG
           npm run test:phone -w @elimuvex/mobile 2>&1 | tee $LOG /tmp/test.log
       - name: The release app opens too
+        if: matrix.api == 36
         run: |
           adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk 2>&1 | tee $LOG
           adb shell am start -W -n com.elimuvex.app/.MainActivity | tee $LOG

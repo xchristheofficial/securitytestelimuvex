@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { join } from 'node:path';
 import { _android } from 'playwright-core';
+import sharp from 'sharp';
 
 const APP = 'com.elimuvex.app.debug', SERVER = 'http://127.0.0.1:4000', PASSWORD = 'correct horse battery staple', SHOTS = process.env.SHOTS;
 const adb = (...a) => execFileSync(process.env.ADB ?? 'adb', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -31,7 +32,8 @@ async function open() {
 async function restart() { sh(`am force-stop ${APP}`); await wait(1500); await open(); }
 async function start() {
   sh(`am start -W -n ${APP}/com.elimuvex.app.MainActivity`);
-  page = await (await device.webView({ pkg: APP })).page(); page.setDefaultTimeout(12_000);
+  // By process number, because the screen of the copy that was just closed can still be listed for a moment.
+  const pid = Number(sh(`pidof ${APP}`)), view = await until('the app’s screen', () => device.webViews().find((v) => v.pid() === pid), 60_000); page = await view.page(); page.setDefaultTimeout(12_000);
   page.on('request', (r) => { token = /^Bearer (.+)$/.exec(r.headers().authorization ?? '')?.[1] ?? token; });
 }
 const click = (name, role = 'button') => page.getByRole(role, { name }).first().click(), sees = (t) => page.getByText(t).first().waitFor();
@@ -50,7 +52,8 @@ sh(`pm clear ${APP}`); adb('logcat', '-c'); adb('reverse', 'tcp:4000', `tcp:${re
 // A slow virtual phone starts with Android complaining about its own programs, on top of everything.
 for (let i = 0; i < 5 && words().some((t) => /responding/.test(t)); i++) { await press(/^Wait$/); await wait(3000); }
 
-await step('the app opens at the sign-in page', async () => { await open(); await page.getByRole('button', { name: 'Sign in' }).waitFor(); must(await page.evaluate(() => window.Capacitor?.getPlatform() === 'android'), 'not running inside the Android app'); await wait(800); shot('1-sign-in'); });
+await step('the app opens at the sign-in page', async () => { await open(); await page.getByRole('button', { name: 'Sign in' }).waitFor(); must(await page.evaluate(() => window.Capacitor?.getPlatform() === 'android'), 'not running inside the Android app'); await wait(2500); shot('1-sign-in');
+  const { data, info } = await sharp(execFileSync(process.env.ADB ?? 'adb', ['exec-out', 'screencap -p'], { maxBuffer: 1 << 26 })).extract({ left: 400, top: 4, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true }); must(Math.max(...data.subarray(0, 3)) < 90, `the clock is white on a light strip (${[...data.subarray(0, info.channels)]})`); });
 await step('the keyboard does not cover the password box', async () => {
   await page.getByLabel(/^password/i).scrollIntoViewIfNeeded(); await press(/^Password/); await until('the keyboard', () => /mInputShown=true/.test(sh('dumpsys input_method'))); await wait(900); shot('2-keyboard');
   const seen = await page.evaluate(() => { const b = document.activeElement.getBoundingClientRect(), v = window.visualViewport; return { type: document.activeElement.type, bottom: b.bottom, limit: v.offsetTop + v.height }; }); must(seen.type === 'password' && seen.bottom <= seen.limit, `covered: ${JSON.stringify(seen)}`); sh('input keyevent 4'); await wait(600); must(front().startsWith(APP), 'closing the keyboard left the app');
@@ -59,9 +62,10 @@ await step('a web account signs in and finds the same schools', async () => { aw
 await step('a register taken with no connection reaches the server later', async () => {
   await page.goto('https://localhost/s/baobab-ridge'); await click('Attendance', 'link'); await page.locator('main a[href*="attendance"]').first().click(); const child = page.getByRole('radiogroup', { name: /^Attendance for/ }).first(); await child.waitFor(); const name = (await child.getAttribute('aria-label') ?? '').replace('Attendance for ', ''); await wait(500);
   const next = (await child.getByRole('radio', { name: 'Late' }).isChecked()) ? 'Absent' : 'Late';
-  cable(false); await child.getByRole('radio', { name: next }).check(); const rest = page.getByRole('button', { name: 'Mark the rest present' }); if (await rest.isEnabled()) await rest.click(); await click('Save register'); await sees(/1 change waiting to be sent/); await wait(400); shot('4-offline');
-  cable(true); await page.reload(); await until('the change to be sent', async () => !(await page.getByText(/waiting to be sent/).count())); const { schools, get } = await web('daniel@baobab.example'), id = schools.find((s) => s.slug === 'baobab-ridge').id, cls = page.url().match(/attendance\/([0-9a-f-]{36})/)[1], day = (await get(id, '')).today;
-  const there = (await get(id, `/attendance/register?class_id=${cls}&on_date=${day}&session=day`)).students.find((s) => name.includes(s.first_name) && name.includes(s.last_name)); must(there?.status === next.toLowerCase(), `the server has ${there?.status} for ${name}`);
+  cable(false); await child.getByRole('radio', { name: next }).check(); const rest = page.getByRole('button', { name: 'Mark the rest present' }); if (await rest.isEnabled()) await rest.click(); await click('Save register'); await sees(/1 change waiting to be sent/); await wait(1500); shot('4-offline');
+  cable(true); await page.reload(); const { schools, get } = await web('daniel@baobab.example'), id = schools.find((s) => s.slug === 'baobab-ridge').id, cls = page.url().match(/attendance\/([0-9a-f-]{36})/)[1], day = (await get(id, '')).today;
+  await until(`${name} to be ${next} on the server`, async () => (await get(id, `/attendance/register?class_id=${cls}&on_date=${day}&session=day`)).students.find((s) => name.includes(s.first_name) && name.includes(s.last_name))?.status === next.toLowerCase(), 60_000);
+  await until('the app to say so', async () => !(await page.getByText(/waiting to be sent|No connection/).count()), 30_000);
 });
 await step('closing and reopening keeps the person signed in', async () => { await restart(); await page.waitForURL(/\/s\/|\/schools/); await wait(800); });
 await step('the sign-in token is not readable in the app’s files', async () => { must(token.length > 20, 'no token was seen'); const found = sh(`run-as ${APP} grep -rlF ${token} . 2>/dev/null; true`).trim(); must(!found, `found in ${found}`); must(sh(`run-as ${APP} ls shared_prefs`).length > 0, 'nothing was stored'); });
