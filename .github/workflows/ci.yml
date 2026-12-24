@@ -32,10 +32,11 @@ jobs:
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    defaults: { run: { shell: bash } } # stops when any part of a pipe fails
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
-      - name: Start the whole stack as a school would
+      - name: Fill in .env as a school would
         run: |
           key() { openssl rand -base64 32; }; word() { openssl rand -hex 16; }
           cat > .env <<EOF
@@ -50,9 +51,19 @@ jobs:
           DB_AUTH_PASSWORD=$(word)
           EOF
           mkdir -p backups && sudo chown 1000:1000 backups
-          docker compose up -d --build
-          for i in $(seq 30); do curl -fsk https://localhost/readyz && break; sleep 2; done
-          curl -fsk https://localhost/readyz
-          docker compose run --rm backup
-      - if: failure()
-        run: docker compose logs --tail 100
+      - name: Build the image
+        run: docker compose --progress plain build 2>&1 | tee /tmp/step.log
+      - name: Start the whole stack
+        run: docker compose --progress plain up -d 2>&1 | tee /tmp/step.log
+      - name: It answers over HTTPS
+        run: |
+          for i in $(seq 30); do curl -fsk https://localhost/readyz && exit 0; sleep 2; done
+          curl -Sfsk https://localhost/readyz 2>&1 | tee /tmp/step.log
+      - name: Make a backup
+        run: docker compose run --rm backup 2>&1 | tee /tmp/step.log
+      - name: Say why it failed, on the pull request page
+        if: failure()
+        run: |
+          say() { tail -c 3500 | sed 's/%/%25/g; s/\r//g' | awk '{ printf "%s%%0A", $0 }'; }
+          echo "::error title=Last output::$(say < /tmp/step.log)"
+          for s in migrate app db proxy; do echo "::error title=$s::$(docker compose logs --no-log-prefix --tail 30 $s 2>&1 | say)"; done
