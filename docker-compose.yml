@@ -15,7 +15,8 @@ services:
     restart: unless-stopped
     environment: { POSTGRES_PASSWORD: "${DB_ADMIN_PASSWORD:?set it in .env}" }
     volumes: [db:/var/lib/postgresql/data]
-    healthcheck: { test: [CMD-SHELL, pg_isready -U postgres], interval: 5s, retries: 20 }
+    # Over TCP: on the first start PostgreSQL runs a private server on its socket for a moment, which is not the real one.
+    healthcheck: { test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U postgres], interval: 5s, retries: 20 }
     # No ports: the database is reachable only from the services here.
 
   migrate:
