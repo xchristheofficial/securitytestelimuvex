@@ -53,8 +53,6 @@ jobs:
           mkdir -p backups && sudo chown 1000:1000 backups
           # Some GitHub machines already use 127.0.0.2:443 themselves, so here the proxy takes 127.0.0.1 and not every address.
           echo 'services: { proxy: { ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"] } }' > docker-compose.override.yml
-      - name: Ports 80 and 443 before we start
-        run: echo "::notice title=Ports before::$(sudo ss -ltnp '( sport = :80 or sport = :443 )' | awk '{ printf "%s%%0A", $0 }')"
       - name: Build the image
         run: docker compose --progress plain build 2>&1 | tee /tmp/step.log
       - name: Start the whole stack
