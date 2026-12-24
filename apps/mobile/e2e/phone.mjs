@@ -39,12 +39,8 @@ async function start() {
 }
 const click = (name, role = 'button') => page.getByRole(role, { name }).first().click(), sees = (t) => page.getByText(t).first().waitFor();
 async function signIn(who) { await page.getByLabel(/email or username/i).fill(who); await page.getByLabel(/^password/i).fill(PASSWORD); await click('Sign in'); await page.waitForURL(/\/s\/|\/schools/); }
-/** Opens a page and waits for some text in it. Asks from outside, because a slow virtual phone can go a long time without drawing, and waiting inside the page needs drawing. */
-async function visit(path, text) {
-  const t = Date.now(); await page.goto(`https://localhost${path}`);
-  await until(`"${text}" on ${path}`, () => page.evaluate((x) => document.body.innerText.includes(x), text).catch(() => false), 60_000); const inPage = Date.now() - t;
-  const drawn = await Promise.race([page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => ok(1)))), wait(60_000)]); console.log(`        ${path}: content after ${inPage} ms, ${drawn ? `drawn after ${Date.now() - t} ms` : 'not drawn in 60 s'}, load ${sh('cat /proc/loadavg').split(' ')[0]}`);
-}
+/** Opens a page and waits for some text in it. Patient, because a virtual phone on a small computer can take many seconds after the camera or another app was open. */
+async function visit(path, text) { await page.goto(`https://localhost${path}`); await page.getByText(text).first().waitFor({ timeout: 60_000 }); }
 /** The same account seen from outside the app, as the web app would. */
 async function web(who) {
   const head = { 'content-type': 'application/json', 'x-evx': '1', 'x-evx-client': 'native' }, r = await fetch(`${SERVER}/api/v1/auth/login`, { method: 'POST', headers: head, body: JSON.stringify({ identifier: who, login: who, email: who, password: PASSWORD }) }), { token: t, schools } = await r.json();

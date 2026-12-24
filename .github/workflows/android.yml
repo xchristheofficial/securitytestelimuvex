@@ -2,7 +2,8 @@
 name: Android
 on:
   workflow_dispatch:
-  pull_request: { paths: ["apps/**", "packages/**", "package*.json", ".github/workflows/android.yml"] }
+  # Only for changes that can break the app itself: this takes many minutes of GitHub's machines, and Windows minutes count double. Run it by hand before a release.
+  pull_request: { paths: ["apps/mobile/**", "apps/web/src/lib/native.ts", "apps/web/vite.config.ts", "apps/api/scripts/db-start.ts", ".github/workflows/android.yml"] }
 permissions: { contents: read }
 concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
 defaults: { run: { shell: bash } } # stops when any part of a pipe fails
@@ -119,7 +120,7 @@ jobs:
         if: matrix.api == 36
         run: |
           adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee $LOG
-          npm run test:phone -w @elimuvex/mobile 2>&1 | tee $LOG /tmp/test.log
+          npm run test:phone -w @elimuvex/mobile 2>&1 | tee $LOG
       - name: The release app opens too
         if: matrix.api == 36
         run: |
@@ -136,23 +137,3 @@ jobs:
           say() { tail -c 3500 | sed 's/%/%25/g; s/\r//g' | awk '{ printf "%s%%0A", $0 }'; }
           echo "::error title=Last output::$(say < $LOG)"
           echo "::error title=Phone log::$(timeout 15 adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|Capacitor|chromium|elimuvex" | say)"
-      - name: TEMPORARY screens
-        if: always()
-        run: |
-          cat > /tmp/sheet.mjs <<'X'
-          import fs from 'node:fs'; import { createRequire } from 'node:module';
-          const sharp = createRequire(process.cwd() + '/x.js')('sharp'), d = '/tmp/phone/', W = 270, H = 600;
-          const out = (kind, title, text) => { for (let i = 0; i * 3900 < text.length; i++) console.log(`::${kind[Math.floor(i / 10)]} title=${title} ${String(i).padStart(2, '0')}::` + text.slice(i * 3900, (i + 1) * 3900)); };
-          const fs1 = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.endsWith('.png')).sort() : [];
-          if (fs1.length) {
-            const im = await Promise.all(fs1.map((f) => sharp(d + f).resize(W, H, { fit: 'fill' }).toBuffer())), cols = 6, base = sharp({ create: { width: cols * (W + 6), height: Math.ceil(im.length / cols) * (H + 6), channels: 3, background: '#888' } }).composite(im.map((input, i) => ({ input, left: (i % cols) * (W + 6), top: Math.floor(i / cols) * (H + 6) })));
-            const png = await base.png().toBuffer(); let b; for (const quality of [60, 45, 30, 18, 8]) { b = await sharp(png).webp({ quality }).toBuffer(); if (b.length < 82000) break; }
-            console.log(fs1.join(' '), b.length); out(['notice', 'warning', 'error'], 'shot', b.toString('base64'));
-          }
-          X
-          node /tmp/sheet.mjs
-      - name: TEMPORARY test output
-        if: always()
-        run: |
-          mkdir -p /tmp/phone; cat $LOG >> /tmp/test.log
-          node -e "const t=(require('fs').readdirSync('/tmp/phone').join(' ')+'\n'+require('fs').readFileSync('/tmp/test.log','utf8')).replace(/%/g,'%25').replace(/\r/g,'').replace(/\n/g,'%0A');for(let i=0;i*3900<t.length&&i<9;i++)console.log('::notice title=out '+i+'::'+t.slice(i*3900,(i+1)*3900))"
