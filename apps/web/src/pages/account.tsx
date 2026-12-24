@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
-import QR from 'qrcode';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { get, write, type Row } from '../lib/api.ts';
 import { ago } from '../lib/format.ts';
 import { installed, useInstall } from '../lib/pwa.ts';
+import { qrImage } from '../lib/qr.ts';
 import { setTheme, themeChoice, useSession } from '../lib/session.tsx';
 import { toast } from '../ui/feedback.tsx';
 import { FormModal } from '../ui/form.tsx';
@@ -39,6 +39,6 @@ export function Account() {
 }
 function Secret({ secret, uri }: { secret: string; uri: string }) {
   const [src, setSrc] = useState('');
-  useEffect(() => { void QR.toDataURL(uri, { margin: 1, width: 200 }).then(setSrc); }, [uri]);
+  useEffect(() => { void qrImage(uri).then(setSrc); }, [uri]);
   return <div className="stack tight"><p>Scan this with an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password.</p>{src && <img src={src} alt="QR code for your authenticator app" width={200} height={200} />}<p className="small">Cannot scan it? Type this key: <b className="code">{secret.match(/.{1,4}/g)!.join(' ')}</b></p></div>;
 }

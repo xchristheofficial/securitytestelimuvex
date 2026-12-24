@@ -75,7 +75,8 @@ Everyone's password is `correct horse battery staple`.
 | Sign in | `daniel@baobab.example` | Two schools, the same as at http://localhost:4000 |
 | Attendance: unplug the cable, change a mark, save | `daniel@baobab.example` | "1 change waiting to be sent". Reconnect, run `npm run android:phone`, and within a minute it is in the web app too |
 | Close the app fully and open it | anyone | Still signed in |
-| Gate and ID cards > scan > Start camera | `grace@baobab.example` | Android asks for the camera, then a live picture |
+| Gate and ID cards > Scan cards > Start camera | `grace@baobab.example` | Android asks for the camera, then a live picture |
+| Scan a card: open **Gate and ID cards > ID cards** at http://localhost:4000 on the computer, and point the phone at a code on the screen | `grace@baobab.example` | The student's name appears under **Last card** |
 | Settings > Your data > Download | `grace@baobab.example` | Android's share sheet |
 | Back button | anyone | Goes back a page; on the first page it leaves the app |
 

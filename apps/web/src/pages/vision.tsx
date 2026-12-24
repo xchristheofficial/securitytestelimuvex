@@ -1,9 +1,9 @@
 import jsQR from 'jsqr';
 import { Printer, ScanLine } from 'lucide-react';
-import QR from 'qrcode';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Row } from '../lib/api.ts';
 import { date, dateTime, label, name, time } from '../lib/format.ts';
+import { qrImage } from '../lib/qr.ts';
 import { useAct, useGet, useSchool } from '../lib/session.tsx';
 import { toast } from '../ui/feedback.tsx';
 import { FormModal } from '../ui/form.tsx';
@@ -100,7 +100,7 @@ export function Scan() {
 export function Cards() {
   const { school } = useSchool(), { f, set } = useFilters(), a = useGet('/academics').data, classes = classOptions(a?.classes), cls = f('class_id') || classes[0]?.[0] || '', q = useGet<Row[]>(cls ? `/vision/cards?class_id=${cls}` : null), { send, tap } = useAct(), [img, setImg] = useState<Record<string, string>>({}), [ask, setAsk] = useState<Row | null>(null), issued = (q.data ?? []).filter((c) => c.code), missing = (q.data ?? []).length - issued.length;
   const codes = issued.map((c) => c.code).join();
-  useEffect(() => { let live = true; void Promise.all(codes.split(',').filter(Boolean).map(async (c) => [c, await QR.toDataURL(c, { margin: 1, width: 260, errorCorrectionLevel: 'M' })] as const)).then((x) => { if (live) setImg(Object.fromEntries(x)); }); return () => { live = false; }; }, [codes]);
+  useEffect(() => { let live = true; void Promise.all(codes.split(',').filter(Boolean).map(async (c) => [c, await qrImage(c)] as const)).then((x) => { if (live) setImg(Object.fromEntries(x)); }); return () => { live = false; }; }, [codes]);
   const replace = async (c: Row) => { try { await send('POST', '/vision/cards', { student_ids: [c.student_id], replace: true }, 'New card ready to print. The old one no longer works.'); setAsk(null); } catch (e) { toast((e as Error).message, 'bad'); } };
   return <div className="stack"><PageHead back={['/vision', 'Gate and ID cards']} title="ID cards">{!!classes.length && <Select label="Class" value={cls} onChange={(v) => set('class_id', v)} options={classes} />}{missing > 0 && <Button kind={issued.length ? undefined : 'main'} run={() => tap('POST', '/vision/cards', { class_id: cls }, 'Cards issued')}>Issue {missing} {missing === 1 ? 'card' : 'cards'}</Button>}{issued.length > 0 && <Button kind="main" icon={<Printer size={17} />} onClick={printPage}>{PRINT_LABEL}</Button>}</PageHead>
     {a && !classes.length && <Panel><Empty title="Add a class first" /></Panel>}
