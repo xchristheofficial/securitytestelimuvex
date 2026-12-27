@@ -1,0 +1,15 @@
+plugins {
+    // One Capacitor plugin compiles with Java 21. Newer versions of Android Studio ship only Java 25, so this lets Gradle fetch 21 by itself.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+// A fresh copy of the project lacks these until the preparation step has run. Without this check Gradle fails with a message that does not say so.
+if (!new File(rootDir, '../../../node_modules/@capacitor/android').exists() || !new File(rootDir, 'capacitor-cordova-android-plugins').exists() || !new File(rootDir, 'app/src/main/assets/public/server.json').exists()) {
+    throw new GradleException('\n\nThis project is not prepared yet. In Command Prompt, in the main elimuvex folder, run:\n\n    npm install\n    npm run android:local\n\nThen choose File > Sync Project with Gradle Files. See docs/ANDROID.md.\n')
+}
+
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+
+apply from: 'capacitor.settings.gradle'

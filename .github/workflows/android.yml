@@ -1,0 +1,139 @@
+# Builds the Android app as docs/ANDROID.md describes, on Windows, and runs the installed app on a real Android system.
+name: Android
+on:
+  workflow_dispatch:
+  # Only for changes that can break the app itself: this takes many minutes of GitHub's machines, and Windows minutes count double. Run it by hand before a release.
+  pull_request: { paths: ["apps/mobile/**", "apps/web/src/lib/native.ts", "apps/web/vite.config.ts", "apps/api/scripts/db-start.ts", ".github/workflows/android.yml"] }
+permissions: { contents: read }
+concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
+defaults: { run: { shell: bash } } # stops when any part of a pipe fails
+jobs:
+  windows:
+    name: Build on Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env: { LOG: step.log }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: "lts/*", cache: npm }
+      # The newest Android Studio brings Java 25 and nothing else, so Gradle must not find the other versions on this machine.
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - run: mkdir -p ~/.gradle && echo "org.gradle.java.installations.auto-detect=false" >> ~/.gradle/gradle.properties
+      - name: Install
+        run: cmd //c "npm install" 2>&1 | tee $LOG
+      - name: An unprepared project says what to do
+        working-directory: apps/mobile/android
+        run: cmd //c "gradlew.bat help" 2>&1 | tee ../../../$LOG && exit 1 || grep -q "npm run android:local" ../../../$LOG
+      - name: Database
+        run: cmd //c "npm run setup" 2>&1 | tee $LOG
+      - name: The database keeps running, and takes the demo schools
+        run: cmd //c "npm run db:demo" 2>&1 | tee $LOG
+      - name: Build and start ELIMUVEX
+        run: |
+          cmd //c "npm run build" 2>&1 | tee $LOG
+          (cmd //c "npm start" > server.log 2>&1 &)
+          for i in $(seq 30); do curl -fs http://127.0.0.1:4000/readyz && break; sleep 2; done
+          curl -Sfs http://127.0.0.1:4000/readyz && curl -Sfs http://127.0.0.1:4000/ | grep -q ELIMUVEX
+      - name: Test build
+        run: |
+          cmd //c "npm run android:local" 2>&1 | tee $LOG
+          cd apps/mobile/android && cmd //c "gradlew.bat assembleDebug" 2>&1 | tee ../../../$LOG
+      - name: Nothing in the project was changed by building it
+        run: git status --short | tee $LOG && test -z "$(git status --short | grep -v 'step.log\|server.log')"
+      - name: A release build refuses a test address
+        working-directory: apps/mobile/android
+        run: cmd //c "gradlew.bat assembleRelease" 2>&1 | tee ../../../$LOG && exit 1 || grep -q "npm run android:server" ../../../$LOG
+      - name: Signed release APK and AAB
+        run: |
+          cmd //c "npm run android:server https://school.example.org" 2>&1 | tee $LOG
+          cd apps/mobile/android
+          "$JAVA_HOME/bin/keytool" -genkeypair -keystore test.jks -alias elimuvex -keyalg RSA -keysize 2048 -validity 1 -storepass test-only -dname CN=test 2>&1 | tee ../../../$LOG
+          printf 'storeFile=test.jks\nstorePassword=test-only\nkeyAlias=elimuvex\nkeyPassword=test-only\n' > keystore.properties
+          cmd //c "gradlew.bat assembleRelease bundleRelease" 2>&1 | tee ../../../$LOG
+          ls -l app/build/outputs/apk/*/*.apk app/build/outputs/bundle/release/*.aab
+          cmd //c "$(ls -d "$ANDROID_HOME"/build-tools/3*/apksigner.bat | tail -1) verify --print-certs app/build/outputs/apk/release/app-release.apk" 2>&1 | tee ../../../$LOG
+      - name: Say why it failed, on the pull request page
+        if: failure()
+        run: |
+          say() { tail -c 3500 | sed 's/%/%25/g; s/\r//g' | awk '{ printf "%s%%0A", $0 }'; }
+          echo "::error title=Last output::$(say < $LOG)"
+          grep -hE "^e: |error:|What went wrong|^> |FAILURE|Caused by" $LOG | head -40 > short.log || true; echo "::error title=Errors::$(say < short.log)"
+          echo "::error title=Server::$(cat server.log .data/postgres.log 2>/dev/null | say)"
+  phone:
+    name: Run on Android ${{ matrix.android }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { include: [{ android: 16, api: 36 }, { android: 7, api: 24 }] } }
+    env: { LOG: /tmp/step.log, SHOTS: /tmp/phone }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - name: Start ELIMUVEX with the demo schools
+        run: |
+          npm ci 2>&1 | tee $LOG
+          (npm run setup && npm run db:demo && npm run build) 2>&1 | tee $LOG
+          (npm start > /tmp/server.log 2>&1 &)
+      - name: Build the test app and the release app
+        run: |
+          npm run android:server https://school.example.org 2>&1 | tee $LOG
+          cd apps/mobile/android
+          keytool -genkeypair -keystore test.jks -alias elimuvex -keyalg RSA -keysize 2048 -validity 1 -storepass test-only -dname CN=test
+          printf 'storeFile=test.jks\nstorePassword=test-only\nkeyAlias=elimuvex\nkeyPassword=test-only\n' > keystore.properties
+          ./gradlew assembleRelease 2>&1 | tee $LOG
+          npm run android:local --prefix ../../.. 2>&1 | tee $LOG
+          ./gradlew assembleDebug 2>&1 | tee $LOG
+      - name: Start Android
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL $ANDROID_HOME/ndk # this machine's disk is nearly full, and nothing here uses these
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME # otherwise the two tools below disagree about where phones are kept
+          T=$ANDROID_HOME/cmdline-tools/latest/bin; I="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          (yes || true) | $T/sdkmanager --licenses > /dev/null; $T/sdkmanager "$I" emulator platform-tools 2>&1 | tail -3 | tee $LOG
+          echo no | $T/avdmanager create avd -n phone -k "$I" -d pixel_6 2>&1 | tee $LOG
+          ($ANDROID_HOME/emulator/emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated -memory 3072 -partition-size 4096 > /tmp/emulator.log 2>&1 &)
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH; export PATH=$PATH:$ANDROID_HOME/platform-tools
+          adb start-server > /dev/null 2>&1
+          for i in $(seq 150); do sleep 3; [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null)" = 1 ] && break; pgrep -f "avd phone" > /dev/null || break; done
+          [ "$(timeout 5 adb shell getprop sys.boot_completed)" = 1 ] || { cp /tmp/emulator.log $LOG; exit 1; }
+          for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+          # This machine is slow, and Android covers the screen with "isn't responding" about its own programs. Problems in ELIMUVEX itself are still caught, from the log.
+          adb shell settings put global hide_error_dialogs 1
+          for p in com.google.android.googlequicksearchbox com.google.android.youtube com.google.android.apps.photos com.google.android.apps.maps com.google.android.apps.messaging; do adb shell pm disable-user --user 0 $p > /dev/null 2>&1 || true; done
+          for i in $(seq 18); do sleep 10; L=$(timeout 8 adb shell cat /proc/loadavg || true); echo "load $L" | tee -a $LOG; case "$L" in [0-3].*) break;; esac; done
+      - name: Join the phone to this computer
+        run: npm run android:phone 2>&1 | tee $LOG
+      - name: An old phone says what to update
+        if: matrix.api == 24
+        run: |
+          adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee $LOG
+          adb shell am start -W -n com.elimuvex.app.debug/com.elimuvex.app.MainActivity | tee $LOG
+          for i in $(seq 20); do sleep 3; adb shell "uiautomator dump /sdcard/ui.xml > /dev/null; cat /sdcard/ui.xml" > /tmp/ui.xml || true; grep -qi "Android System WebView" /tmp/ui.xml && break; done
+          mkdir -p $SHOTS; adb exec-out screencap -p > $SHOTS/9-old-phone.png; grep -qi "Android System WebView" /tmp/ui.xml || { cp /tmp/ui.xml $LOG; exit 1; }
+      - name: Use the installed app
+        if: matrix.api == 36
+        run: |
+          adb install -r apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee $LOG
+          npm run test:phone -w @elimuvex/mobile 2>&1 | tee $LOG
+      - name: The release app opens too
+        if: matrix.api == 36
+        run: |
+          adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk 2>&1 | tee $LOG
+          adb shell am start -W -n com.elimuvex.app/.MainActivity | tee $LOG
+          for i in $(seq 20); do sleep 2; adb exec-out uiautomator dump /dev/tty > /tmp/ui.xml || true; grep -q 'text="Sign in"' /tmp/ui.xml && break; done
+          adb exec-out screencap -p > $SHOTS/8-release.png; grep -q 'text="Sign in"' /tmp/ui.xml || { cp /tmp/ui.xml $LOG; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "android-${{ matrix.android }}-screens", path: /tmp/phone, if-no-files-found: ignore, retention-days: 5 }
+      - name: Say why it failed, on the pull request page
+        if: failure()
+        run: |
+          say() { tail -c 3500 | sed 's/%/%25/g; s/\r//g' | awk '{ printf "%s%%0A", $0 }'; }
+          echo "::error title=Last output::$(say < $LOG)"
+          echo "::error title=Phone log::$(timeout 15 adb logcat -d 2>/dev/null | grep -E "AndroidRuntime|Capacitor|chromium|elimuvex" | say)"

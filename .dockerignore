@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/dist-native
+.git
+.data
+.env
+.env.*
+backups
+apps/mobile
+apps/desktop
+docs

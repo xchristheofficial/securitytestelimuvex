@@ -1,0 +1,28 @@
+{
+  "appId": "com.elimuvex.app",
+  "appName": "ELIMUVEX",
+  "webDir": "../web/dist-native",
+  "backgroundColor": "#0C5A4B",
+  "loggingBehavior": "debug",
+  "zoomEnabled": true,
+  "android": {
+    "allowMixedContent": false,
+    "minWebViewVersion": 111
+  },
+  "ios": {
+    "contentInset": "never",
+    "webContentsDebuggingEnabled": false,
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "errorPath": "update.html"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    }
+  }
+}

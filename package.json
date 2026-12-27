@@ -1,0 +1,29 @@
+{
+  "name": "elimuvex",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ELIMUVEX: a multi-school digital school platform (Learning, Campus, Vision).",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "npm run db:start && npm run db:migrate",
+    "db:start": "npm run db:start -w @elimuvex/api",
+    "db:migrate": "npm run db:migrate -w @elimuvex/api",
+    "db:demo": "npm run db:demo -w @elimuvex/api",
+    "db:reset": "npm run db:reset -w @elimuvex/api --",
+    "db:backup": "npm run db:backup -w @elimuvex/api --",
+    "dev:api": "npm run dev -w @elimuvex/api",
+    "dev:web": "npm run dev -w @elimuvex/web",
+    "build": "npm run build -w @elimuvex/web && npm run build -w @elimuvex/api",
+    "start": "npm run start -w @elimuvex/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "openapi": "npm run openapi -w @elimuvex/api",
+    "test": "npm run test -w @elimuvex/web && npm run test -w @elimuvex/api",
+    "android:local": "npm run local -w @elimuvex/mobile",
+    "android:server": "npm run server -w @elimuvex/mobile --",
+    "android:phone": "npm run phone -w @elimuvex/mobile",
+    "android:open": "npm run open:android -w @elimuvex/mobile",
+    "test:e2e": "npm run test:e2e -w @elimuvex/web"
+  }
+}

@@ -1,0 +1,64 @@
+# One server: database, ELIMUVEX and HTTPS.   cp .env.example .env, fill it in, then: docker compose up -d --build
+x-keys: &keys
+  DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set it in .env}
+  CARD_SIGNING_KEY: ${CARD_SIGNING_KEY:?set it in .env}
+x-links: &links
+  DATABASE_URL: postgres://elimuvex_app:${DB_APP_PASSWORD:?set it in .env}@db:5432/elimuvex
+  AUTH_DATABASE_URL: postgres://elimuvex_auth:${DB_AUTH_PASSWORD:?set it in .env}@db:5432/elimuvex
+x-admin: &admin
+  OWNER_DATABASE_URL: postgres://elimuvex_owner:${DB_OWNER_PASSWORD:?set it in .env}@db:5432/elimuvex
+  ADMIN_DATABASE_URL: postgres://postgres:${DB_ADMIN_PASSWORD:?set it in .env}@db:5432/postgres
+
+services:
+  db:
+    image: postgres:17-trixie
+    restart: unless-stopped
+    environment: { POSTGRES_PASSWORD: "${DB_ADMIN_PASSWORD:?set it in .env}" }
+    volumes: [db:/var/lib/postgresql/data]
+    # Over TCP: on the first start PostgreSQL runs a private server on its socket for a moment, which is not the real one.
+    healthcheck: { test: [CMD-SHELL, pg_isready -h 127.0.0.1 -U postgres], interval: 5s, retries: 20 }
+    # No ports: the database is reachable only from the services here.
+
+  migrate:
+    build: .
+    command: [node, apps/api/dist/migrate.js]
+    environment: { <<: [*keys, *links, *admin] }
+    depends_on: { db: { condition: service_healthy } }
+
+  app:
+    build: .
+    restart: unless-stopped
+    # The running server is never given the owner, administrator or backup credentials.
+    environment:
+      <<: [*keys, *links]
+      PUBLIC_URL: ${PUBLIC_URL:?set it in .env}
+      TRUST_PROXY: "true"
+      ALLOW_SCHOOL_SIGNUP: ${ALLOW_SCHOOL_SIGNUP:-true}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-ELIMUVEX <no-reply@localhost>}
+    volumes: [files:/data/files]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  # docker compose run --rm backup            make a backup in ./backups
+  # docker compose run --rm backup verify /backups/<file>
+  backup:
+    build: .
+    profiles: [tools]
+    entrypoint: [node, apps/api/dist/backup.js]
+    environment: { <<: [*keys, *links, *admin], BACKUP_KEY: "${BACKUP_KEY:-}" }
+    volumes: [files:/data/files, ./backups:/backups]
+    depends_on: { db: { condition: service_healthy } }
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${SITE_HOST:?set it in .env} --to app:4000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    depends_on: [app]
+
+volumes: { db: {}, files: {}, caddy: {} }

@@ -1,0 +1,72 @@
+name: CI
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      # The development database is version 17; backups need client tools at least that new.
+      - run: sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && sudo apt-get install -y postgresql-client-17
+      - run: npm run setup
+      - run: npm test
+        env: { PG_BIN: /usr/lib/postgresql/17/bin }
+      - run: npm run build
+      - name: The API document matches the code
+        run: npm run openapi && git diff --exit-code docs/openapi.json
+      - run: npm run test:e2e
+        env: { SHOTS: /tmp/e2e }
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: browser-screenshots, path: /tmp/e2e, if-no-files-found: ignore, retention-days: 5 }
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } } # stops when any part of a pipe fails
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Fill in .env as a school would
+        run: |
+          key() { openssl rand -base64 32; }; word() { openssl rand -hex 16; }
+          cat > .env <<EOF
+          PUBLIC_URL=https://localhost
+          SITE_HOST=localhost
+          DATA_ENCRYPTION_KEY=$(key)
+          CARD_SIGNING_KEY=$(key)
+          BACKUP_KEY=$(key)
+          DB_ADMIN_PASSWORD=$(word)
+          DB_OWNER_PASSWORD=$(word)
+          DB_APP_PASSWORD=$(word)
+          DB_AUTH_PASSWORD=$(word)
+          EOF
+          mkdir -p backups && sudo chown 1000:1000 backups
+          # Some GitHub machines already use 127.0.0.2:443 themselves, so here the proxy takes 127.0.0.1 and not every address.
+          echo 'services: { proxy: { ports: !override ["127.0.0.1:80:80", "127.0.0.1:443:443"] } }' > docker-compose.override.yml
+      - name: Build the image
+        run: docker compose --progress plain build 2>&1 | tee /tmp/step.log
+      - name: Start the whole stack
+        run: docker compose --progress plain up -d 2>&1 | tee /tmp/step.log
+      - name: It answers over HTTPS
+        run: |
+          for i in $(seq 30); do curl -fsk https://localhost/readyz && exit 0; sleep 2; done
+          curl -Sfsk https://localhost/readyz 2>&1 | tee /tmp/step.log
+      - name: Make a backup
+        run: docker compose run --rm backup 2>&1 | tee /tmp/step.log
+      - name: Say why it failed, on the pull request page
+        if: failure()
+        run: |
+          say() { tail -c 3500 | sed 's/%/%25/g; s/\r//g' | awk '{ printf "%s%%0A", $0 }'; }
+          echo "::error title=Last output::$(say < /tmp/step.log)"
+          echo "::error title=Who holds ports 80 and 443::$(sudo ss -ltnp '( sport = :80 or sport = :443 )' 2>&1 | say)"
+          for s in migrate app db proxy; do echo "::error title=$s::$(docker compose logs --no-log-prefix --tail 30 $s 2>&1 | say)"; done

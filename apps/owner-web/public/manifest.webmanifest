@@ -1,0 +1,23 @@
+{
+  "name": "ELIMUVEX Owner Control Centre",
+  "short_name": "ELIMUVEX Owner",
+  "description": "Platform owner management for ELIMUVEX.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a1f1a",
+  "theme_color": "#0C5A4B",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
