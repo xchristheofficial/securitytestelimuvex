@@ -73,6 +73,8 @@ const TABLE_PERMISSIONS: Record<string, (Permission | 'member')[]> = {
   fee_items: ['finance.write'], invoices: ['finance.write'], invoice_lines: ['finance.write'], payments: ['finance.write'], expenses: ['finance.write'],
   safeguarding_concerns: ['safeguarding.report', 'safeguarding.manage'], concern_actions: ['safeguarding.manage'],
   behaviour_records: ['behaviour.record'], student_health: ['health.read'], leave_requests: ['staff.write', 'leave.approve'],
+  // account-related tenant tables (added in 0010_sync_account_tables.sql)
+  memberships: ['users.manage'], roles: ['roles.manage'],
 };
 
 /** Tables where a non-staff member may only push rows they own. */

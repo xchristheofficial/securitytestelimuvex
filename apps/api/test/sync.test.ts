@@ -171,3 +171,65 @@ describe('sync: security and isolation', () => {
     expect(statusB.devices.some((d: any) => d.device_id === 'dev-iso-a')).toBe(false);
   });
 });
+
+describe('sync: account-related changes', () => {
+  it('propagates a role-definition change to a device', async () => {
+    await register(a.owner, 'dev-acct-roles');
+    const id = randomUUID();
+    const push = await a.owner.post('/sync/push', {
+      deviceId: 'dev-acct-roles',
+      ops: [{ opId: 'a-role-1', table: 'roles', entityId: id, baseRev: 0, op: 'upsert', payload: { id, name: 'Houseparent', description: 'Looks after a house', permissions: [] } }],
+    });
+    expect(push.applied).toBe(1);
+    const pull = await a.owner.get('/sync/pull?since=0&deviceId=dev-acct-roles');
+    const change = pull.changes.find((c: any) => c.entity_id === id);
+    expect(change).toBeTruthy();
+    expect(change.table_name).toBe('roles');
+    expect(change.payload.name).toBe('Houseparent');
+  });
+
+  it('propagates a membership change made on the server to a device', async () => {
+    await register(a.owner, 'dev-acct-mem');
+    // A real account-related change: suspend a member on the server. The sync
+    // trigger records it, and a device pulling the feed receives the update.
+    const members = (await a.owner.get('/members')).items;
+    const target = members.find((m: any) => m.full_name === 'Tom Teacher');
+    expect(target).toBeTruthy();
+    await a.owner.patch(`/members/${target.id}`, { status: 'suspended' });
+    try {
+      const pull = await a.owner.get('/sync/pull?since=0&deviceId=dev-acct-mem');
+      // The feed carries every change since checkpoint 0; find the update op
+      // (the original membership creation is an insert, the suspend is an update).
+      const change = pull.changes.filter((c: any) => c.table_name === 'memberships' && c.entity_id === target.id).pop();
+      expect(change).toBeTruthy();
+      expect(change.op).toBe('update');
+      expect(change.payload.status).toBe('suspended');
+      expect(change.payload.user_id).toBe(target.user_id);
+    } finally {
+      // Restore so other tests are unaffected.
+      await a.owner.patch(`/members/${target.id}`, { status: 'active' });
+    }
+  });
+
+  it('rejects a push to a non-syncable account table', async () => {
+    await register(a.owner, 'dev-acct-nolink');
+    // membership_roles is intentionally not syncable (composite key, no id column).
+    const res = await a.owner.post('/sync/push', {
+      deviceId: 'dev-acct-nolink',
+      ops: [{ opId: 'a-nolink-1', table: 'membership_roles', entityId: 'x:y', baseRev: 0, op: 'upsert', payload: { membership_id: randomUUID(), role_id: randomUUID() } }],
+    });
+    expect(res.results[0].status).toBe('rejected');
+    expect(res.results[0].reason).toBe('table_not_syncable');
+  });
+
+  it('rejects an unauthorized account-table push', async () => {
+    await register(a.teacher, 'dev-acct-noauth');
+    // A teacher has no roles.manage, so pushing a role definition is refused.
+    const res = await a.teacher.post('/sync/push', {
+      deviceId: 'dev-acct-noauth',
+      ops: [{ opId: 'a-noauth-1', table: 'roles', entityId: randomUUID(), baseRev: 0, op: 'upsert', payload: { id: randomUUID(), name: 'Nope', permissions: [] } }],
+    });
+    expect(res.results[0].status).toBe('rejected');
+    expect(res.results[0].reason).toBe('forbidden');
+  });
+});
