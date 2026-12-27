@@ -82,6 +82,14 @@ Everyone's password is `correct horse battery staple`.
 
 To see errors, use **Logcat** in Android Studio, or open `chrome://inspect` in Chrome on the computer while the test app is open.
 
+### Offline-first synchronization
+
+The app works without a connection and merges its changes when it reconnects. Each device registers itself with the server once (under the hood, at `/sync/devices`), then keeps a local copy of every syncable record. When the connection returns, it pushes its offline edits and pulls whatever other devices changed, merging by record and revision.
+
+- Edits made offline are saved locally and queued; a small **sync** badge shows what is waiting to go out.
+- If two devices change the same record while apart, the change is **held as a conflict** rather than silently overwritten. An administrator resolves it under **School settings > Synchronisation > Conflicts**.
+- A device can be **revoked** from that same panel if it is lost or no longer used; a revoked device can no longer push or pull.
+
 The same checks run by themselves with `npm run test:phone -w @elimuvex/mobile`, with `adb` on your PATH. This clears the test app and changes demo attendance.
 
 ## 6. Debug APK
