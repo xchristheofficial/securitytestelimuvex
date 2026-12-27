@@ -17,6 +17,7 @@ import { HttpError, fromDatabase } from './errors.ts';
 import { tenantRouter } from './http.ts';
 import { authRoutes, loadSession } from './modules/auth.ts';
 import { publicRoutes } from './modules/public.ts';
+import { platformRoutes } from './modules/platform.ts';
 import * as modules from './modules/index.ts';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -84,6 +85,7 @@ export async function buildApp(o: { logger?: boolean } = {}) {
   await app.register(async (api) => {
     await authRoutes(api);
     await publicRoutes(api);
+    platformRoutes(api);
     const router = tenantRouter(api);
     for (const register of Object.values(modules)) register(router);
   });

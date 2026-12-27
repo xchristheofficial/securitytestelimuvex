@@ -13,6 +13,20 @@ export const PERMISSIONS = {
   'leadership.dashboard': ['School', 'See whole-school figures'],
   'sync.manage': ['School', 'Register and revoke devices, review and resolve synchronization conflicts'],
 
+  // ---- platform owner (the control centre). These are platform-level and
+  // separate from school-administrator permissions. They are not granted to
+  // any school role; only a platform owner holds them.
+  'platform.overview': ['Platform', 'See the platform overview: schools, devices, sync and backup status'],
+  'platform.schools': ['Platform', 'Register and manage schools across the platform'],
+  'platform.admins': ['Platform', 'Provision school administrators and platform owners'],
+  'platform.users': ['Platform', 'Manage users and their devices platform-wide'],
+  'platform.permissions': ['Platform', 'Manage platform-level permissions and settings'],
+  'platform.monitor': ['Platform', 'Server, database and synchronization monitoring'],
+  'platform.backups': ['Platform', 'Run, verify and restore backups, manage backup destinations'],
+  'platform.audit': ['Platform', 'Read the platform-level audit log'],
+  'platform.ai': ['Platform', 'Manage private AI knowledge base settings'],
+  'platform.settings': ['Platform', 'Change platform-wide settings'],
+
   'students.read_all': ['Students', 'Look up any student: class, guardians and contact details'],
   'students.records': ['Students', 'See any student’s attendance, results, behaviour and documents'],
   'students.write': ['Students', 'Add and edit students and guardians'],
@@ -61,6 +75,10 @@ export interface RoleTemplate {
 
 /** Created in every new school. Schools can edit all of them except `owner`. */
 export const ROLE_TEMPLATES: RoleTemplate[] = [
+  // The platform owner is not a school role. It is held on platform.owners
+  // and carries only platform.* permissions. It is listed here so the
+  // permission catalogue is complete, but it is never created inside a school.
+  { key: 'platform_owner', name: 'Platform owner', description: 'Runs the whole ELIMUVEX installation: schools, devices, backups and platform settings.', permissions: ALL_PERMISSIONS.filter((p) => p.startsWith('platform.')) },
   { key: 'owner', name: 'School owner', description: 'Full control of the school. Every school keeps at least one.', permissions: ALL_PERMISSIONS },
   {
     key: 'principal', name: 'Principal', description: 'Leads the school day to day.',
