@@ -48,7 +48,7 @@ Synchronization is opt-in per table via the `sync_coverage` table. Two modes:
 - **`auto`** — the change is recorded automatically by the trigger and every
   device receives it. Used for the records a device works with day to day
   (students, classes, attendance, timetable, grades, messages, books, fees,
-  transport, and so on).
+  transport, account membership and roles, and so on).
 - **`hold`** — the change is recorded but requires an explicit decision before it
   is applied by another device. Used for sensitive or aggregated records
   (exams and marks, invoices and payments, expenses, safeguarding, behaviour,
@@ -56,6 +56,24 @@ Synchronization is opt-in per table via the `sync_coverage` table. Two modes:
 
 Tables are covered by a trigger (`app.sync_record_change()`) that fires before
 insert/update/delete. Tables not in `sync_coverage` are not synchronized.
+
+**Account-related changes** (criterion: authorised account changes sync when
+connectivity returns) are covered: `memberships` (who belongs to a school and
+whether they are active) and `roles` (role definitions and permissions). These
+are school-scoped tenant rows with no credentials, so they replicate safely and
+keep a device's local picture of who has access — and what they can do —
+current. `membership_roles` (the link between a member and a role) is
+intentionally **not** synced: it has a composite key and no `id` column, which
+the revision engine requires; a device learns a member's roles through the
+synced `memberships` and `roles` records.
+
+**Never synced**: `identity.users`, `identity.sessions`, and
+`identity.password_resets` live in the separate auth database. Password hashes,
+session tokens, and recovery codes are never transferred to a device. If a
+password cannot be migrated, the supported path is the password-reset flow
+(`/auth/forgot` → `/auth/reset/:token`), which sets a new hash on the server
+only. `invitations` is also excluded: it holds a one-time `token_hash` credential
+and is short-lived by design.
 
 Excluded entirely: `files` (binary attachments are fetched on demand) and
 `vision`/`biometric` (face templates and biometric data are never replicated).
@@ -69,6 +87,7 @@ Excluded entirely: `files` (binary attachments are fetched on demand) and
 | Communication | `announcements`, `events`, `event_rsvps`, `messages`, `conversations`, `conversation_members`, `notifications` | auto |
 | Library & transport | `books`, `book_copies`, `loans`, `routes`, `route_stops`, `route_riders`, `trips`, `vehicles` | auto |
 | Operations | `report_comments`, `visitors`, `leave_types` | auto |
+| Accounts | `memberships`, `roles` | auto |
 | Exams | `exams`, `exam_papers`, `exam_marks` | hold |
 | Finance | `fee_items`, `invoices`, `invoice_lines`, `payments`, `expenses` | hold |
 | Safeguarding & wellbeing | `safeguarding_concerns`, `concern_actions`, `behaviour_records`, `student_health`, `leave_requests` | hold |
