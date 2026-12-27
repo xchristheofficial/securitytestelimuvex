@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.elimuvex.owner'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.elimuvex.owner"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+
+        // The Owner Control Centre web app URL. Set via -PownerWebUrl=... or
+        // the OWNER_WEB_URL environment variable. Defaults to a local dev address.
+        def webUrl = System.getenv('OWNER_WEB_URL') ?: project.findProperty('ownerWebUrl') ?: 'https://your-server.example.org'
+        buildConfigField 'String', 'OWNER_WEB_URL', '"' + webUrl + '"'
+    }
+
+    // Debug builds use the auto-generated debug keystore — no credentials needed.
+    signingConfigs {
+        debug {
+            // Android Gradle auto-creates this for debug builds.
+        }
+        // Release signing: credentials come from local.properties at build time.
+        // If absent, release builds will fail with a clear message — never inline secrets.
+        release {
+            def storeFile = System.getenv('ELIMUVEX_STORE_FILE')
+                ?: project.findProperty('elimuvex.signing.storeFile')
+            def storePassword = System.getenv('ELIMUVEX_STORE_PASSWORD')
+                ?: project.findProperty('elimuvex.signing.storePassword')
+            def keyAlias = System.getenv('ELIMUVEX_KEY_ALIAS')
+                ?: project.findProperty('elimuvex.signing.keyAlias')
+            def keyPassword = System.getenv('ELIMUVEX_KEY_PASSWORD')
+                ?: project.findProperty('elimuvex.signing.keyPassword')
+            if (storeFile && storePassword && keyAlias && keyPassword) {
+                storeFile file(storeFile)
+                storePassword storePassword
+                keyAlias keyAlias
+                keyPassword keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+}

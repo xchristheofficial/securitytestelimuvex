@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">ELIMUVEX Owner</string>
+    <string name="offline_message">You are offline. Reconnecting…</string>
+</resources>

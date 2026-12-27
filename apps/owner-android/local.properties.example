@@ -1,0 +1,17 @@
+## This file is NOT committed to git. Copy it to local.properties and fill in
+## your environment-specific paths and (optionally) release signing credentials.
+## Android Studio creates local.properties automatically on first open.
+
+# SDK location (Android Studio sets this automatically).
+# sdk.dir=C\:\\Users\\YourName\\AppData\\Local\\Android\\Sdk
+
+# ── Release signing (OPTIONAL — only needed for release APKs) ──
+# Debug APKs use the auto-generated debug keystore — no credentials needed.
+# For a release APK, generate a keystore with:
+#   keytool -genkeypair -v -keystore elimuvex-release.keystore \
+#     -alias elimuvex -keyalg RSA -keysize 2048 -validity 10000
+# Then set these properties (or use environment variables):
+# elimuvex.signing.storeFile=path/to/elimuvex-release.keystore
+# elimuvex.signing.storePassword=your-store-password
+# elimuvex.signing.keyAlias=elimuvex
+# elimuvex.signing.keyPassword=your-key-password
