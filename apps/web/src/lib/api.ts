@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { API_BASE, authHeaders, saveBlob } from './native.ts';
 import { cacheable, dequeue, enqueue, keep, markFailed, queued, queuedBody, recall, session, type Queued } from './offline.ts';
+import { pull, startSync } from './sync.ts';
 
 export type Row = Record<string, any>;
 export class ApiError extends Error {
@@ -17,7 +18,7 @@ export const useStatus = () => useSyncExternalStore((l) => { listeners.add(l); r
 
 let user = '';
 let onSignedOut: () => void = () => {};
-export const setApiUser = (id: string, signedOut: () => void) => { user = id; onSignedOut = signedOut; if (id) void refreshQueue().then(flush); else set({ queue: [] }); };
+export const setApiUser = (id: string, signedOut: () => void) => { user = id; onSignedOut = signedOut; if (id) { startSync(); void refreshQueue().then(flush); } else set({ queue: [] }); };
 const refreshQueue = async () => set({ queue: user ? await queued(user).catch(() => []) : [] });
 
 /** A weak signal often stalls a connection without closing it. Giving up is what lets the saved copy appear, and lets work go into the queue. */
@@ -88,14 +89,17 @@ export function flush(): Promise<void> {
   return (flushing ??= (async () => {
     try {
       const waiting = (user ? await queued(user) : []).filter((q) => !q.error);
-      if (!waiting.length) return;
-      set({ syncing: true });
-      for (const q of waiting) {
-        try { await send(q.method, q.url, await queuedBody(q.id), { 'idempotency-key': q.id }); await dequeue(q.id); } catch (e) {
-          if (e instanceof Offline || (e instanceof ApiError && (e.status === 401 || e.status === 429 || e.status >= 500))) break;
-          await markFailed(q.id, (e as Error).message);
+      if (waiting.length) {
+        set({ syncing: true });
+        for (const q of waiting) {
+          try { await send(q.method, q.url, await queuedBody(q.id), { 'idempotency-key': q.id }); await dequeue(q.id); } catch (e) {
+            if (e instanceof Offline || (e instanceof ApiError && (e.status === 401 || e.status === 429 || e.status >= 500))) break;
+            await markFailed(q.id, (e as Error).message);
+          }
         }
       }
+      // Download server changes newer than the checkpoint, then apply them locally.
+      await pull().catch(() => {});
       window.dispatchEvent(new Event('evx-synced'));
     } finally { flushing = null; set({ syncing: false }); await refreshQueue(); }
   })());

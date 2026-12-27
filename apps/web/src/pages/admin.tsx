@@ -46,7 +46,7 @@ function RoleForm({ role, onClose }: { role: Row; onClose: () => void }) {
 // ---- school profile
 export function Settings() {
   const { can } = useSchool();
-  return <div className="stack" style={{ maxWidth: 820 }}><PageHead title="School settings" />{can('school.manage') && <><Brand /><Profile /><Rules /></>}{can('data.export') && <Export />}</div>;
+  return <div className="stack" style={{ maxWidth: 820 }}><PageHead title="School settings" />{can('school.manage') && <><Brand /><Profile /><Rules /></>}{can('data.export') && <Export />}{can('sync.manage') && <Sync />}</div>;
 }
 function Brand() {
   const { school } = useSchool(), { reload } = useSession(), { tap } = useAct(), [color, setColor] = useState(school.brand_color);
@@ -66,6 +66,52 @@ function Rules() {
 function Export() {
   const { base, school, today } = useSchool();
   return <Panel title="Your data"><div className="row between"><p className="muted" style={{ maxWidth: '58ch' }}>Download the school’s records as one JSON file. It contains personal details of children, so keep it somewhere safe. Each download is recorded in the audit log. Attached files are not included.</p><Button icon={<Download size={17} />} run={() => download(`${base}/export`, `${school.slug}-${today}.json`).catch((e) => toast(e.message, 'bad'))}>Download</Button></div></Panel>;
+}
+
+// ---- synchronization
+function Sync() {
+  const status = useGet<Row>('/sync/status', { keep: true }), conflicts = useGet<Row[]>('/sync/conflicts'), { reload } = useSession(), { tap } = useAct(), [open, setOpen] = useState<Row | null>(null);
+  const devs: Row[] = status.data?.devices ?? [], totals: Row = status.data?.totals ?? {}, ccount: Record<string, number> = {};
+  for (const c of (status.data?.conflicts ?? [])) ccount[c.status] = c.n;
+  const openN = ccount['open'] ?? 0;
+  return <div className="stack">
+    <Panel title="Synchronisation" actions={<Button sm run={() => reload()}>Refresh</Button>}>
+      <p className="muted" style={{ maxWidth: '62ch' }}>Offline-first devices — phones, tablets and the web app — keep working without a connection and merge their changes when they reconnect. Each device registers once and is listed below. Conflicts, where two devices changed the same record, are held here for a decision.</p>
+      <div className="stats">
+        <div><b>{totals.devices ?? 0}</b><span>Devices</span></div>
+        <div><b>{totals.changes ?? 0}</b><span>Changes synced</span></div>
+        <div><b>{totals.revisions ?? 0}</b><span>Revisions</span></div>
+        <div className={openN > 0 ? 'bad' : ''}><b>{openN}</b><span>Open conflicts</span></div>
+      </div>
+    </Panel>
+
+    <Panel title="Devices" flush><Load q={status}>{() => <Table caption="Registered sync devices" rows={devs} empty={<Empty title="No devices have registered yet" />} cols={[
+      { h: 'Device', cell: (d) => <><b>{d.name || d.device_id}</b><span className="muted small" style={{ display: 'block', fontWeight: 400 }}>{d.device_id}</span></> },
+      { h: 'Kind', cell: (d) => <Badge kind={d.kind === 'android' ? 'info' : undefined}>{d.kind}</Badge> },
+      { h: 'App version', cell: (d) => d.app_version ?? '—' },
+      { h: 'Last seen', cell: (d) => d.revoked_at ? <Badge kind="bad">Revoked</Badge> : d.last_seen ? ago(d.last_seen) : 'Never' },
+      { h: 'Pending', cell: (d) => (d.pending ?? 0) },
+      { h: '', r: true, cell: (d) => <Button sm kind="plain" sure disabled={!!d.revoked_at} run={() => tap('POST', `/sync/devices/${encodeURIComponent(d.device_id)}/revoke`, undefined, 'Device revoked')}>Revoke</Button> }
+    ]} />}</Load></Panel>
+
+    <Panel title="Conflicts" flush actions={openN > 0 && <Badge kind="warn">{openN} open</Badge>}>
+      <Load q={conflicts}>{(rows) => <Table caption="Held changes awaiting a decision" rows={rows} empty={<Empty title="No conflicts to resolve" />} cols={[
+        { h: 'Record', cell: (c) => <>{c.table_name} <span className="muted small">·</span> {c.entity_id}</> },
+        { h: 'Raised', cell: (c) => <span className="nowrap">{dateTime(c.created_at)}</span> },
+        { h: 'Base / server', cell: (c) => `rev ${c.base_rev ?? '—'} / ${c.server_rev ?? '—'}` },
+        { h: '', r: true, cell: (c) => <Button sm disabled={c.status !== 'open'} onClick={() => setOpen(c)}>Resolve</Button> }
+      ]} />}</Load></Panel>
+
+    {open && <ConflictModal conflict={open} onClose={() => setOpen(null)} onResolved={() => { setOpen(null); void reload(); }} />}
+  </div>;
+}
+function ConflictModal({ conflict, onClose, onResolved }: { conflict: Row; onClose: () => void; onResolved: () => void }) {
+  const { tap } = useAct(), [note, setNote] = useState('');
+  const choose = (resolution: 'accept_client' | 'accept_server' | 'discard') => tap('POST', `/sync/conflicts/${conflict.id}/resolve`, { resolution, note: note || undefined }, 'Conflict resolved').then(onResolved);
+  return <Modal title={`Resolve: ${conflict.table_name}`} className="wide" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="main" run={() => choose('accept_server')}>Keep server</Button><Button kind="plain" run={() => choose('accept_client')}>Take device value</Button><Button kind="plain" sure run={() => choose('discard')}>Discard device value</Button></>}>
+    <p className="muted small">Record <b>{conflict.entity_id}</b> was changed while offline. The device sent a newer value than the server already holds. Choose which value to keep.</p>
+    <div className="field"><label htmlFor="cn">Note (optional)</label><input id="cn" className="in" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+  </Modal>;
 }
 
 // ---- audit
