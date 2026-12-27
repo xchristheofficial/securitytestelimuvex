@@ -11,6 +11,7 @@ export const PERMISSIONS = {
   'audit.read': ['School', 'View the audit log'],
   'data.export': ['School', 'Export all school data'],
   'leadership.dashboard': ['School', 'See whole-school figures'],
+  'sync.manage': ['School', 'Register and revoke devices, review and resolve synchronization conflicts'],
 
   'students.read_all': ['Students', 'Look up any student: class, guardians and contact details'],
   'students.records': ['Students', 'See any student’s attendance, results, behaviour and documents'],
@@ -65,12 +66,12 @@ export const ROLE_TEMPLATES: RoleTemplate[] = [
     key: 'principal', name: 'Principal', description: 'Leads the school day to day.',
     permissions: ['school.manage', 'academics.manage', 'users.manage', 'audit.read', 'leadership.dashboard', 'students.read_all', 'students.records', 'students.write',
       'admissions.manage', 'behaviour.record', 'attendance.manage', 'learning.manage_all', 'exams.manage', 'finance.read', 'finance.approve',
-      'staff.read', 'staff.write', 'leave.approve', 'comms.announce', 'comms.message', 'safeguarding.report', 'events.manage'],
+      'staff.read', 'staff.write', 'leave.approve', 'comms.announce', 'comms.message', 'safeguarding.report', 'events.manage', 'sync.manage'],
   },
   {
     key: 'administrator', name: 'Administrator', description: 'Runs the school office.',
     permissions: ['academics.manage', 'users.manage', 'leadership.dashboard', 'students.read_all', 'students.records', 'students.write', 'admissions.manage', 'attendance.manage',
-      'staff.read', 'comms.announce', 'comms.message', 'safeguarding.report', 'events.manage', 'visitors.manage', 'vision.scan', 'vision.manage'],
+      'staff.read', 'comms.announce', 'comms.message', 'safeguarding.report', 'events.manage', 'visitors.manage', 'vision.scan', 'vision.manage', 'sync.manage'],
   },
   {
     key: 'teacher', name: 'Teacher', description: 'Teaches courses and takes registers for own classes.',

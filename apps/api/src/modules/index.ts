@@ -15,3 +15,4 @@ export { operationsRoutes } from './operations.ts';
 export { safeguardingRoutes } from './safeguarding.ts';
 export { visionRoutes } from './vision.ts';
 export { homeRoutes } from './home.ts';
+export { syncRoutes } from './sync.ts';
