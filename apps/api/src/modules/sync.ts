@@ -245,15 +245,21 @@ async function applyOp(tx: Tx, ctx: TenantCtx, op: z.infer<typeof pushOp>) {
 export function syncRoutes(r: Router) {
   // Register / heartbeat a device. Any member may register their own device.
   r.post('/sync/devices', { perm: 'member', body: deviceInput, idempotent: true, summary: 'Register or heartbeat a sync device' }, async ({ tx, ctx, body }) => {
-    const existing = await tx.maybe<{ revoked_at: Date | null }>('select revoked_at from sync_devices where school_id = app.school_id() and device_id = $1', [body.deviceId]);
-    // A revoked device stays revoked; heartbeats still record that it is trying, so an admin can see it.
+    const existing = await tx.maybe<{ user_id: string; revoked_at: Date | null }>('select user_id, revoked_at from sync_devices where school_id = app.school_id() and device_id = $1', [body.deviceId]);
+    if (existing?.revoked_at) {
+      await tx.audit('sync.device_heartbeat_revoked', 'sync_devices', body.deviceId, { kind: body.kind });
+      throw forbidden('This device has been revoked.');
+    }
+    if (existing && existing.user_id !== ctx.user.id) {
+      throw forbidden('This device is registered to another account.');
+    }
     await tx.q(`insert into sync_devices (school_id, user_id, device_id, kind, name, app_version, last_seen)
       values (app.school_id(), app.user_id(), $1, $2, $3, $4, now())
-      on conflict (school_id, device_id) do update set user_id = excluded.user_id, kind = excluded.kind, name = excluded.name, app_version = excluded.app_version, last_seen = now()`,
+      on conflict (school_id, device_id) do update set kind = excluded.kind, app_version = excluded.app_version, last_seen = now()`,
       [body.deviceId, body.kind, body.name, body.appVersion]);
     await tx.q('insert into sync_checkpoints (school_id, device_id) values (app.school_id(), $1) on conflict do nothing', [body.deviceId]);
-    await tx.audit('sync.device_register', 'sync_devices', body.deviceId, { kind: body.kind, revoked: !!existing?.revoked_at });
-    return { deviceId: body.deviceId, revoked: !!existing?.revoked_at, registered: !existing };
+    await tx.audit('sync.device_register', 'sync_devices', body.deviceId, { kind: body.kind, revoked: false });
+    return { deviceId: body.deviceId, revoked: false, registered: !existing };
   });
 
   r.get('/sync/status', { perm: 'sync.manage', summary: 'Device and synchronization status for the dashboard' }, async ({ tx }) => {

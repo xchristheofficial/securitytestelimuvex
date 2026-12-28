@@ -37,7 +37,7 @@ Scanning reads a signed random code from the ID card. The picture is processed o
 - Follow your data protection law. In Kenya that is the Data Protection Act 2019: check whether you must register with the Data Protection Commissioner, and note its rules on children's data and consent. Get legal advice.
 - Require two-step sign-in for staff (School settings).
 - Keep the operating system and Docker images updated, and make [backups](BACKUPS.md).
-- Have someone independent test the installation before large numbers of real records go in. That has not been done.
+- Have someone independent test the installation before large numbers of real records go in. An AI-assisted static review was completed on 2026-12-28 and its 8 findings were fixed; a certified human penetration test has not yet been done.
 
 ## Reporting a problem
 

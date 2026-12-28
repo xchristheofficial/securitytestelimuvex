@@ -55,9 +55,15 @@ export const config = {
   /** Browser origins allowed to call the API besides its own: the native app shells. */
   appOrigins: (env.APP_ORIGINS ?? 'capacitor://localhost,https://localhost,tauri://localhost,http://tauri.localhost').split(',').map((s) => s.trim()).filter(Boolean),
   /** 'lax' normally. 'none' only when the app is embedded in another site's frame, such as a hosted preview. */
-  cookieSameSite: (env.COOKIE_SAMESITE === 'none' ? 'none' : 'lax') as 'none' | 'lax',
+  cookieSameSite: (() => {
+    const mode = env.COOKIE_SAMESITE === 'none' ? 'none' : 'lax';
+    if (isProd && mode === 'none' && env.ALLOW_INSECURE_SAMESITE_NONE !== 'true') {
+      throw new Error('COOKIE_SAMESITE=none is refused in production because it disables frame protections. Set ALLOW_INSECURE_SAMESITE_NONE=true only if you explicitly accept this risk.');
+    }
+    return mode as 'none' | 'lax';
+  })(),
   trustProxy: env.TRUST_PROXY === 'true',
-  allowSchoolSignup: env.ALLOW_SCHOOL_SIGNUP !== 'false',
+  allowSchoolSignup: env.ALLOW_SCHOOL_SIGNUP === 'true',
   smtpUrl: env.SMTP_URL ?? '',
   mailFrom: env.MAIL_FROM ?? 'ELIMUVEX <no-reply@localhost>',
   sessionIdleHours: Number(env.SESSION_IDLE_HOURS ?? 12),

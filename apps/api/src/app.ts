@@ -30,6 +30,9 @@ export async function buildApp(o: { logger?: boolean } = {}) {
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  if (config.trustProxy) {
+    console.warn('[security] TRUST_PROXY=true: ensure port 4000 is reachable only through your trusted reverse proxy, never directly from the internet.');
+  }
 
   await app.register(helmet, {
     contentSecurityPolicy: { directives: {
