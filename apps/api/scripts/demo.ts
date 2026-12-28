@@ -2,6 +2,7 @@
 // Usage: npm run db:demo      Refuses to run in production or twice.
 export {};
 process.env.RATE_LIMIT = 'off';
+process.env.ALLOW_SCHOOL_SIGNUP = 'true';
 const { config } = await import('../src/config.ts');
 const { buildApp } = await import('../src/app.ts');
 const { appPool, authPool } = await import('../src/db.ts');
