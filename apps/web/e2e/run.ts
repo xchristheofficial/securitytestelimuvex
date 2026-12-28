@@ -12,7 +12,7 @@ import sharp from 'sharp';
 const PORT = 4100, BASE = `http://localhost:${PORT}`, API = resolve(import.meta.dirname, '../../api'), TMP = mkdtempSync(join(tmpdir(), 'evx-e2e-')), CAMERA = join(TMP, 'camera.y4m');
 process.env.E2E_URL = BASE;
 const { launch, signIn, PASSWORD } = await import('./browser.ts');
-const env = { ...process.env, PG_DEV_DATABASE: 'elimuvex_e2e', PORT: String(PORT), RATE_LIMIT: 'off', STORAGE_DIR: join(TMP, 'files'), COOKIE_SAMESITE: '' };
+const env = { ...process.env, PG_DEV_DATABASE: 'elimuvex_e2e', PORT: String(PORT), RATE_LIMIT: 'off', ALLOW_SCHOOL_SIGNUP: 'true', STORAGE_DIR: join(TMP, 'files'), COOKIE_SAMESITE: '' };
 
 let server: ChildProcess | undefined;
 const up = async () => { server = spawn('node', ['dist/server.js'], { cwd: API, env, stdio: 'ignore' }); for (let i = 0; i < 60; i++) { if (await fetch(`${BASE}/api/v1/public/config`).then((r) => r.ok, () => false)) return; await new Promise((r) => setTimeout(r, 150)); } throw new Error('The server did not start. Run npm run build first.'); };
