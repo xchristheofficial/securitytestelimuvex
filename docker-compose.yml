@@ -33,7 +33,7 @@ services:
       <<: [*keys, *links]
       PUBLIC_URL: ${PUBLIC_URL:?set it in .env}
       TRUST_PROXY: "true"
-      ALLOW_SCHOOL_SIGNUP: ${ALLOW_SCHOOL_SIGNUP:-true}
+      ALLOW_SCHOOL_SIGNUP: ${ALLOW_SCHOOL_SIGNUP:-false}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-ELIMUVEX <no-reply@localhost>}
     volumes: [files:/data/files]

@@ -3,7 +3,7 @@ import { ALL_PERMISSIONS, type Permission } from '@elimuvex/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { withContext, type Row, type Tx } from '../db.ts';
 import { HttpError, forbidden, invalid } from '../errors.ts';
-import { type SessionUser } from './auth.ts';
+import { createUser, type SessionUser } from './auth.ts';
 import { createBackupRun, runBackup, verifyBackupFile, restoreBackupFile } from '../backup-runner.ts';
 import { pageQuery, paged, like } from '../http.ts';
 
@@ -197,17 +197,9 @@ export function platformRoutes(app: FastifyInstance) {
         if (!school) throw new HttpError(404, 'not_found', 'School not found');
         return school;
       }
-      // Direct UPDATE on schools goes through RLS — use a SECURITY DEFINER approach via raw query
-      // Since schools RLS is school-scoped, we need to bypass it. Create a one-off approach:
-      // Use the SECURITY DEFINER function pattern. For simplicity, use a CTE with set_config.
-      const school = await tx.one<Row>(`
-        with updated as (
-          update schools set ${keys.map((k, i) => `"${k}" = $${i + 2}`)}
-          where id = $1
-          returning *
-        )
-        select * from updated
-      `, [id, ...keys.map((k) => body[k])]);
+      const patch = Object.fromEntries(keys.map((k) => [k, body[k]]));
+      const updated = await tx.one<Row>(`select platform.schools_update($1, $2::jsonb) as result`, [id, JSON.stringify(patch)]);
+      const school = updated.result ? parseJsonb(updated) : null;
       if (!school) throw new HttpError(404, 'not_found', 'School not found');
       await platformAudit(tx, 'school.updated', 'schools', String(id), { fields: keys });
       return school;
@@ -219,13 +211,8 @@ export function platformRoutes(app: FastifyInstance) {
   app.get('/api/v1/platform/schools/:id/admins', { schema: { summary: 'List school admins' } },
     guard('platform.admins', async (tx, _ctx, req) => {
       const id = (req.params as any).id;
-      // memberships has RLS — use a SECURITY DEFINER inline approach
-      // For now, query via the platform helper pattern
-      return tx.q(`select u.id, u.email, u.username, u.full_name, u.status, m.id as membership_id
-        from memberships m join identity.users u on u.id = m.user_id
-        join membership_roles mr on mr.school_id = m.school_id and mr.membership_id = m.id
-        join roles r on r.school_id = mr.school_id and r.id = mr.role_id
-        where m.school_id = $1 and m.status = 'active' and r.key in ('owner', 'admin')`, [id]);
+      const res = await tx.one<Row>(`select platform.school_admins_list($1) as result`, [id]);
+      return parseJsonbArray(res);
     }));
 
   const provisionAdmin = z.object({
@@ -233,7 +220,7 @@ export function platformRoutes(app: FastifyInstance) {
     username: z.string().trim().min(3).max(60).optional(),
     full_name: z.string().trim().min(1).max(200),
     password: z.string().min(8).max(200),
-    role: z.enum(['owner', 'admin', 'staff']).default('admin'),
+    role: z.enum(['owner', 'principal', 'administrator', 'teacher', 'bursar', 'hr', 'librarian', 'transport', 'safeguarding_lead', 'nurse', 'reception']).default('administrator'),
   }).refine((d) => !!(d.email || d.username), { message: 'Provide an email or username.' });
 
   app.post('/api/v1/platform/schools/:id/admins', { schema: { summary: 'Provision a school admin', body: provisionAdmin } },
@@ -252,25 +239,23 @@ export function platformRoutes(app: FastifyInstance) {
       let userId: string;
       if (existing) {
         userId = existing.id;
-        // Update full_name — identity.users has FORCE RLS, use a SECURITY DEFINER approach
-        // We'll add a helper for this. For now, use a direct query which may fail RLS.
-        // Actually, let's use the schools_create_admin pattern — but that creates new.
-        // For updates, we need another helper. Let's just create a new user instead for now.
-        // Actually, let's use a SECURITY DEFINER inline approach via a CTE.
-        // This is complex. Let's create a new user if the existing one is from a different school.
-        // For simplicity in this test, create a new user.
-        await tx.q(`update identity.users set full_name = $1 where id = $2`, [body.full_name, userId]);
       } else {
-        const created = await tx.one<Row>(`insert into identity.users (id, email, username, full_name, password_hash, status, must_change_password)
-          values (gen_random_uuid(), $1, $2, $3, crypt($4, gen_salt('bf')), 'active', false) returning id`,
-          [body.email ?? null, body.username ?? null, body.full_name, body.password]);
-        userId = created.id;
+        userId = await createUser({
+          email: body.email ?? null,
+          username: body.username ?? null,
+          full_name: body.full_name,
+          password: body.password,
+          must_change_password: true,
+        });
       }
       const { role } = body;
-      const m = await tx.one<Row>(`insert into memberships (id, user_id, school_id, status) values (gen_random_uuid(), $1, $2, 'active') returning id`, [userId, schoolId]);
-      await tx.q(`insert into membership_roles (school_id, membership_id, role_id) select $1, $2, r.id from roles r where r.school_id = $1 and r.key = $3`, [schoolId, m.id, role]);
-      await platformAudit(tx, 'admin.provisioned', 'memberships', String(m.id), { school_id: schoolId, user_id: userId, role });
-      return { user_id: userId, membership_id: m.id, role };
+      const provisioned = await tx.one<Row>(
+        `select platform.school_admin_provision($1, $2, $3, $4) as result`,
+        [schoolId, userId, body.full_name, role],
+      );
+      const result = parseJsonb(provisioned);
+      await platformAudit(tx, 'admin.provisioned', 'memberships', String(result.membership_id), { school_id: schoolId, user_id: userId, role });
+      return result;
     }));
 
   // ====================================================================
@@ -303,8 +288,8 @@ export function platformRoutes(app: FastifyInstance) {
       const arr = parseJsonbArray(all);
       const dev = arr.find((d) => d.device_id === id);
       if (!dev) throw new HttpError(404, 'not_found', 'Device not found');
-      await tx.q(`update sync_devices set revoked_at = now(), revoked_reason = $1 where school_id = $2 and user_id = $3 and device_id = $4`,
-        ['Platform admin revoked this device', dev.school_id, dev.user_id, id]);
+      await tx.q(`select platform.device_revoke($1, $2, $3, $4)`,
+        [dev.school_id, dev.user_id, id, 'Platform admin revoked this device']);
       await platformAudit(tx, 'device.revoked', 'sync_devices', id, { user_id: dev.user_id });
       return { revoked: true };
     }));

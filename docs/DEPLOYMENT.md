@@ -8,7 +8,7 @@ You need a server with Docker, a domain name pointing at it, and ports 80 and 44
 2. Copy `DATA_ENCRYPTION_KEY` and `BACKUP_KEY` somewhere that is not this server. Without them, encrypted records and backups cannot be read by anyone.
 3. `docker compose up -d --build`
 4. Open your address and choose **Set up your school**.
-5. In `.env`, set `ALLOW_SCHOOL_SIGNUP=false` once your schools exist, then run `docker compose up -d`. Otherwise any visitor can add a school to your server.
+5. `ALLOW_SCHOOL_SIGNUP` defaults to `false`. Set it to `true` in `.env` only while creating your first school, then switch it back to `false` and run `docker compose up -d`. Otherwise any visitor can add a school to your server.
 6. Set up [backups](BACKUPS.md) before entering real records.
 
 HTTPS certificates are obtained and renewed by the bundled Caddy proxy. The database is not reachable from outside.
